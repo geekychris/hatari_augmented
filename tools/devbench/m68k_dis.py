@@ -45,6 +45,8 @@ class Op:
         name = None
         if namer and k in ("absw", "absl", "pcd", "pcx", "tgt"):
             name = namer(self.val & 0xFFFFFFFF if k != "absw" else self.val & 0xFFFFFFFF)
+        if self.text and k in ("idx", "pcx"):
+            return self.text            # 68020 full-format / scaled index (no assembler support)
         if k == "dn":
             return "d%d" % self.reg
         if k == "an":
@@ -108,12 +110,13 @@ def reglist(mask, predec):
 
 
 class Insn:
-    __slots__ = ("addr", "size", "data", "mnem", "sz", "ops", "flow", "target", "refs", "valid", "acc")
+    __slots__ = ("addr", "size", "data", "mnem", "sz", "ops", "flow", "target", "refs", "valid", "acc", "v020")
 
     def __init__(self, addr, data, mnem, sz=None, ops=(), flow=None, target=None, refs=(), valid=True):
         self.addr, self.data, self.mnem, self.sz = addr, bytes(data), mnem, sz
         self.size = len(self.data)
         self.ops, self.flow, self.target, self.refs, self.valid = list(ops), flow, target, list(refs), valid
+        self.v020 = False       # needs a 68020+ (the in-tree assembler cannot encode it)
         self.acc = ""           # access letter per operand: r w m (rmw) a (address only) - (none)
 
     @property
@@ -148,6 +151,7 @@ class _Rd:
 
     def __init__(self, buf, off, pc):
         self.buf, self.start, self.pos, self.pc, self.ok = buf, off, off + 2, pc, True
+        self.v020 = False
 
     def word(self):
         if self.pos + 2 > len(self.buf):
@@ -167,10 +171,68 @@ class _Rd:
 
 
 def _index(w):
-    """Brief extension word -> index text, or None for the 68020 full format."""
-    if w & 0x700:               # 68020 full format or scale: not 68000
+    """Brief extension word -> index text, or None for the 68020 full format
+    or a scaled index (decoded by ``_ea020``)."""
+    if w & 0x700:
         return None
     return "%s%d.%s" % ("a" if w & 0x8000 else "d", w >> 12 & 7, "l" if w & 0x800 else "w")
+
+
+def _ea020(rd, w, base, pcaddr):
+    """68020+ indexed EA: scaled brief word or full format (base/outer
+    displacement, memory indirect, suppressed base/index).  Returns an
+    ``idx``/``pcx`` Op whose ``text`` is the Motorola rendering, or None for a
+    reserved encoding.  ``pcaddr`` is the address of the extension word for
+    pc-relative modes.  The in-tree assembler does not encode these, so the
+    export falls back to dc.w for them."""
+    rd.v020 = True
+    xn = "%s%d.%s" % ("a" if w & 0x8000 else "d", w >> 12 & 7, "l" if w & 0x800 else "w")
+    scale = 1 << (w >> 9 & 3)
+    if scale > 1:
+        xn += "*%d" % scale
+    kind = "pcx" if pcaddr is not None else "idx"
+    if not w & 0x100:                                   # brief word, scaled index
+        d8 = sx(w, 8)
+        if pcaddr is not None:
+            return Op(kind, 0, (pcaddr + d8) & 0xFFFFFFFF, xn, text="$%08x(pc,%s)" % ((pcaddr + d8) & 0xFFFFFFFF, xn))
+        return Op(kind, 0, d8, xn, text="%d(%s,%s)" % (d8, base, xn))
+    bs, is_ = bool(w & 0x80), bool(w & 0x40)
+    bdsz, iis = w >> 4 & 3, w & 7
+    if w & 8 or bdsz == 0 or (is_ and iis > 3) or (not is_ and iis == 4):
+        return None
+    bd = 0
+    if bdsz == 2:
+        bd = sx(rd.word(), 16)
+    elif bdsz == 3:
+        bd = sx(rd.long(), 32)
+    od = None
+    if iis & 3 == 2:
+        od = sx(rd.word(), 16)
+    elif iis & 3 == 3:
+        od = sx(rd.long(), 32)
+    if not rd.ok:
+        return None
+    inner = []
+    if bdsz > 1:
+        inner.append("$%x" % bd if bd >= 0 else "-$%x" % -bd)
+    if bs:
+        if pcaddr is not None:
+            inner.append("zpc")
+    else:
+        inner.append(base)
+    ix = None if is_ else xn
+    if iis == 0:
+        text = "(%s)" % ",".join(inner + ([ix] if ix else []))
+    else:
+        postindexed = ix is not None and iis >= 5
+        pre = inner + ([ix] if ix and not postindexed else [])
+        text = "([%s]" % ",".join(pre)
+        if postindexed:
+            text += "," + ix
+        if od is not None:
+            text += ",$%x" % od if od >= 0 else ",-$%x" % -od
+        text += ")"
+    return Op(kind, 0, bd & 0xFFFFFFFF, xn, text=text)
 
 
 def _ea(rd, mode, reg, size, allowed):
@@ -190,8 +252,12 @@ def _ea(rd, mode, reg, size, allowed):
         w = rd.word()
         ix = _index(w)
         if ix is None:
-            return None
-        op = Op("idx", reg, sx(w, 8), ix)
+            op = _ea020(rd, w, "a%d" % reg, None)
+            if op is None:
+                return None
+            op.reg = reg
+        else:
+            op = Op("idx", reg, sx(w, 8), ix)
     elif reg == 0:
         op = Op("absw", 0, sx(rd.word(), 16))
     elif reg == 1:
@@ -204,8 +270,11 @@ def _ea(rd, mode, reg, size, allowed):
         w = rd.word()
         ix = _index(w)
         if ix is None:
-            return None
-        op = Op("pcx", 0, (a + sx(w, 8)) & 0xFFFFFFFF, ix)
+            op = _ea020(rd, w, "pc", a)
+            if op is None:
+                return None
+        else:
+            op = Op("pcx", 0, (a + sx(w, 8)) & 0xFFFFFFFF, ix)
     elif reg == 4:
         if size == "l":
             op = Op("imm", 0, rd.long(), size="l")
@@ -256,6 +325,7 @@ def decode(buf, off, pc):
     mnem, sz, ops, acc, flow, target = r
     ins = Insn(pc, buf[off:rd.pos], mnem, sz, ops, flow, target, _refs(ops, acc, sz))
     ins.acc = acc
+    ins.v020 = rd.v020 or mnem in ("extb", "rtd") or (mnem == "link" and sz == "l")
     return ins
 
 
@@ -363,8 +433,10 @@ def _decode(w, rd, pc):
         if d8 == 0:
             t = (rd.pc + 2 + sx(rd.word(), 16)) & 0xFFFFFFFF
             s = "w"
-        elif d8 == 0xFF:
-            return None
+        elif d8 == 0xFF:                                # 68020 long displacement
+            t = (rd.pc + 2 + sx(rd.long(), 32)) & 0xFFFFFFFF
+            s = "l"
+            rd.v020 = True
         else:
             t = (rd.pc + 2 + sx(d8, 8)) & 0xFFFFFFFF
             s = "s"
@@ -505,6 +577,12 @@ def _decode4(w, rd, pc, reg, mode, ereg, sz, ea):
         return None if d is None else ("pea", None, [d], "a", None, None)
     if w & 0xFFB8 == 0x4880:
         return ("ext", "l" if w & 0x40 else "w", [Op("dn", ereg)], "-", None, None)
+    if w & 0xFFF8 == 0x49C0:                                  # 68020
+        return ("extb", "l", [Op("dn", ereg)], "-", None, None)
+    if w & 0xFFF8 == 0x4808:
+        return ("link", "l", [Op("an", ereg), Op("imm", val=rd.long(), size="l")], "--", None, None)
+    if w == 0x4E74:
+        return ("rtd", None, [Op("imm", val=rd.word(), size="w")], "-", "rts", None)
     if w & 0xFB80 == 0x4880:                                  # movem
         mask = rd.word()
         if mask == 0:

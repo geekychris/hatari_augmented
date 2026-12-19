@@ -211,12 +211,14 @@ class CheckedInWalkthroughs(unittest.TestCase):
         for gid in self.dirs():
             d = os.path.join(wt.ROOT, gid)
             shots = [f for f in os.listdir(os.path.join(d, "screenshots")) if f.endswith((".png", ".gif"))]
-            text = open(os.path.join(d, "WALKTHROUGH.md"), encoding="utf-8").read()
+            with open(os.path.join(d, "WALKTHROUGH.md"), encoding="utf-8") as f:
+                text = f.read()
             if not shots:
                 self.assertIn("not yet recorded", text, gid)
 
     def test_index_lists_every_game(self):
-        idx = open(os.path.join(wt.ROOT, "INDEX.md")).read()
+        with open(os.path.join(wt.ROOT, "INDEX.md"), encoding="utf-8") as f:
+            idx = f.read()
         for gid in self.dirs():
             self.assertIn("`%s`" % gid, idx)
 

@@ -91,11 +91,27 @@ class DecodeTable(unittest.TestCase):
             self.assertFalse(i.valid, hex(op))
             self.assertEqual(i.render(), "dc.w $%04x" % op)
 
-    def test_68020_forms_are_data(self):
-        # full-format index extension word (68020) and scaled index
-        for h in ("303001 70".replace(" ", ""), "30301200"):
+    def test_68020_forms_decode_for_display(self):
+        cases = {
+            "30301200": ("move.w 0(a0,d1.w*2),d0", 4),
+            "2030217000100004": ("move.l ($100004,a0),d0", 8),
+            "20302d3000100008": ("move.l ($100008,a0,d2.l*4),d0", 8),
+            "2030217100040008": ("move.l ([$40008,a0]),d0", 8),
+            "60ff00000100": ("bra.l $00001102", 6),
+            "49c0": ("extb.l d0", 2),
+            "480800000010": ("link.l a0,#$00000010", 6),
+            "4e740004": ("rtd #$0004", 4),
+        }
+        for h, (text, size) in cases.items():
             i = D.decode(hexb(h) + b"\0" * 8, 0, PC)
-            self.assertFalse(i.valid, h)
+            self.assertTrue(i.valid and i.v020, h)
+            self.assertEqual((i.render(), i.size), (text, size), h)
+        self.assertEqual(D.decode(hexb("60ff00000100"), 0, PC).target, PC + 2 + 0x100)
+        # reserved full-format encodings (bd size 0, bit 3 set) stay data
+        for h in ("30300108", "30300100"):
+            self.assertFalse(D.decode(hexb(h) + b"\0" * 8, 0, PC).valid, h)
+        # a plain 68000 instruction is not flagged
+        self.assertFalse(D.decode(hexb("4e71"), 0, PC).v020)
 
     def test_truncated(self):
         self.assertIsNone(D.decode(b"", 0, PC))

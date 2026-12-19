@@ -24,13 +24,16 @@ def fixture():
 
 class Sweep(unittest.TestCase):
     def test_every_opcode_roundtrips_or_is_data(self):
-        exact = mismatch = 0
+        exact = mismatch = n020 = 0
         bad = []
         for op in range(0x10000):
             for ext in EXTS:
                 buf = op.to_bytes(2, "big") + b"".join(e.to_bytes(2, "big") for e in ext)
                 i = m68k_dis.decode(buf, 0, 0x1000)
                 if not i.valid:
+                    continue
+                if i.v020:              # decoded for display; export keeps it as dc.w
+                    n020 += 1
                     continue
                 try:
                     ok = m68k_asm.encode_insn(i.render(), 0x1000, {}) == i.data
@@ -45,6 +48,7 @@ class Sweep(unittest.TestCase):
         # the decoder declines (dc.w) instead
         self.assertEqual(bad[:10], [])
         self.assertGreaterEqual(exact, RATCHET_EXACT)
+        self.assertGreater(n020, 0)
 
 
 class Image(unittest.TestCase):

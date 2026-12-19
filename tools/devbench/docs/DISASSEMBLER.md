@@ -45,11 +45,19 @@ addresses that are referenced.
 
 ## Instruction coverage
 
-The 68000 integer instruction set. 68020+ extension forms (scaled and
-full-format index words, bitfields, `cas`, `pack`, 32-bit `mul/div`…), FPU,
-MMU, line-A, line-F and illegal opcodes, and anything cut off at the end of the
-buffer, are shown as `dc.w` (or `dc.b`) data and never crash the walk. Falcon
-code that uses 68030 instructions therefore appears as data around them.
+The 68000 integer instruction set, plus a first slice of the 68020/030/060
+integer set for display (Falcon code): scaled index registers (`0(a0,d1.w*4)`),
+full-format indexed EAs with base/outer displacement, memory indirect and
+suppressed base/index (`([$40008,a0])`, `($100008,a0,d2.l*4)`), `bra/bsr/bcc.l`,
+`link.l`, `extb.l` and `rtd`. These are flagged `Insn.v020`, take part in code
+tracing and cross references, but the in-tree assembler does not encode them, so
+**export emits them as `dc.w` with the instruction as a comment** (the
+round trip stays byte-exact). Bitfields, `cas`, `pack`, 32-bit `mul/div`,
+`movec`, FPU, MMU, line-A, line-F and illegal opcodes, and anything cut off at
+the end of the buffer, are still shown as `dc.w` (or `dc.b`) data and never
+crash the walk. Not verified against a real 68030/060 binary or the GNU
+assembler's syntax for these forms (no toolchain in the development
+environment).
 
 Syntax is Motorola with explicit forms, so that sizes never depend on label
 values: `bra.s`/`bra.w`, `$1234.w`/`$00001234.l`, `d16(pc)`, `d8(a0,d1.w)`,
@@ -64,7 +72,8 @@ Branch targets and absolute addresses print as labels (`L_001010`,
 comment) for any that does not come back identical. The result therefore
 always reassembles to the original image; `test_m68k_roundtrip.py` checks that
 on a fixture program and on random images with everything traced, and sweeps
-**all 65 536 opcodes** against two sets of extension words (a ratchet,
+**all 65 536 opcodes** against two sets of extension words (68020-only
+forms are counted separately; a ratchet,
 `RATCHET_EXACT`, keeps the exact-instruction count from ever dropping). The
 decoder declines (data) encodings the assembler would write differently, e.g. a
 byte immediate with a non-zero high byte.
