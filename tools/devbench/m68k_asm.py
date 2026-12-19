@@ -425,10 +425,6 @@ def _encode(mn, sz, raw, addr, labels):
     raise AsmError("cannot assemble: %s%s %s" % (mn, "." + sz if sz else "", ", ".join(raw)))
 
 
-def _fix_ccr(words):
-    return words
-
-
 def assemble(text, org=0, labels=None, listing=None):
     """Assemble a listing; returns (bytes, labels).  ``listing``, if a list, receives
     (line number, address) for every line that emitted bytes."""

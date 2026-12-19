@@ -45,3 +45,9 @@ Playing a game:
 The agent API stays available, so you can screenshot, profile, read the `/console` log or poke `/mem` while you play. In the window, **Agent console** opens `tools/agent/hatari_gui.py` on the same port.
 
 Only needs the Python standard library (Tk 8.6, for PNG screenshots).
+
+## Walkthroughs
+
+`walkthrough.py` plays and checks the captioned input scripts in `walkthroughs/<game id>/`
+(see [../devbench/docs/WALKTHROUGHS.md](../devbench/docs/WALKTHROUGHS.md)): `check`, `play`, `replay`, `scaffold`, `index`.
+The walkthroughs are scripted from the documented controls and **not yet recorded** against the games.

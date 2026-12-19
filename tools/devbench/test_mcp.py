@@ -13,9 +13,9 @@ import mcp_server  # noqa: E402
 EXPECTED = ["devbench_health", "disasm_range", "disasm_xrefs", "disasm_annotate", "disasm_export", "disasm_coverage",
             "dbg_state", "dbg_pause", "dbg_resume", "dbg_step", "dbg_run_to", "dbg_run_frames", "dbg_reverse",
             "dbg_breakpoint", "dbg_breakpoints", "dbg_watchpoint", "dbg_watch", "dbg_memory", "dbg_regs", "dbg_source",
-            "dbg_hw"]
+            "dbg_hw", "walkthrough_list", "walkthrough_play", "walkthrough_status", "walkthrough_stop"]
 REQUIRED = {"disasm_xrefs": ["addr"], "dbg_step": ["kind"], "dbg_run_frames": ["frames"], "dbg_watchpoint": ["addr"],
-            "dbg_memory": ["addr"], "dbg_source": ["file"], "dbg_hw": ["panel"]}
+            "dbg_memory": ["addr"], "dbg_source": ["file"], "dbg_hw": ["panel"], "walkthrough_play": ["game"]}
 
 
 class Rec(mcp_server.Client):

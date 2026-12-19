@@ -113,12 +113,13 @@ Options: `--port` (3520), `--hatari-port` (7777, or `$AGENT_PORT`),
 Two DevBenches can run side by side on different `--port` and
 `--hatari-port`.
 
+| `GET /api/walkthrough/{list,status}`, `POST /api/walkthrough/{play,stop}` | captioned game walkthroughs, the arcade's *Watch walkthrough* ([docs/WALKTHROUGHS.md](docs/WALKTHROUGHS.md)) |
 | `/debug`, `/api/debug/*` | the source-level debugger ([docs/DEBUGGER.md](docs/DEBUGGER.md)) |
 | `/disasm`, `GET /api/disasm/{range,xrefs,export}`, `POST /api/disasm/{annotate,coverage,upload}` | the disassembler ([docs/DISASSEMBLER.md](docs/DISASSEMBLER.md)) |
 
 **MCP.** `python3 tools/devbench/mcp_server.py` is a stdio MCP server over this
 REST API (`DEVBENCH_URL`, default `http://127.0.0.1:3520`): `devbench_health`
-`disasm_*` and `dbg_*` tools. Claude can also drive Hatari directly through the agent
+`disasm_*`, `dbg_*` and `walkthrough_*` tools. Claude can also drive Hatari directly through the agent
 API (the `hatari-agent` skill).
 
 A Hatari the DevBench starts runs in its process group, so stopping the

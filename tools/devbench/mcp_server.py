@@ -219,6 +219,27 @@ def _dhw(c, a):
     return _call(c, "GET", "hw", pick(a, "panel", "machine"))
 
 
+@tool("walkthrough_list", "The games that have a walkthrough, with their captions and whether screenshots were recorded.", obj({}))
+def _wlist(c, a):
+    return c.request("GET", "/api/walkthrough/list")
+
+
+@tool("walkthrough_play", "Start the game and play its captioned walkthrough in the background (watch the arcade page).",
+      obj({"game": {"type": "string"}, "build": {"type": "boolean"}}, ["game"]))
+def _wplay(c, a):
+    return c.request("POST", "/api/walkthrough/play", None, a)
+
+
+@tool("walkthrough_status", "Progress of the walkthrough being played: current caption, step, finished, error.", obj({}))
+def _wstatus(c, a):
+    return c.request("GET", "/api/walkthrough/status")
+
+
+@tool("walkthrough_stop", "Stop the walkthrough being played.", obj({}))
+def _wstop(c, a):
+    return c.request("POST", "/api/walkthrough/stop", None, {})
+
+
 def validate(schema, args):
     if not isinstance(args, dict):
         raise ToolError("arguments must be an object")

@@ -1,0 +1,24 @@
+# Uranus Lander: scripted from the documented controls (see WALKTHROUGH.md, Status)
+caption Uranus Lander: the game boots to its title screen
+run 200
+shot title
+expect running
+expect screen_not_blank
+caption Start the game (space)
+key space
+run 120
+shot started
+caption Move with the joystick: left, right, up
+joy left 25
+run 10
+joy right 25
+run 10
+joy up 25
+run 10
+caption Fire
+joy fire 8
+run 60
+shot playing
+expect screen_not_blank
+expect screen_differs title playing
+expect running
