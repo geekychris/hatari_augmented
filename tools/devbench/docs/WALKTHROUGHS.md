@@ -36,7 +36,7 @@ python3 tools/games/walkthrough.py replay dbtest --port N # assert the expect li
 a failing `expect` (exit 1, names the line), an unresponsive server (killed, rc -9) and
 "the committed screenshots and markdown equal a fresh record". The DevBench list shows `dbtest`
 as a sample (`sample: true`, not playable: there is no ST program to launch for it).
-A real-Hatari variant is a skipped test with its reason (`test_walkthrough_replay.SampleLive`).
+The sample has no real-Hatari variant (no ST PRG exists for it); real-Hatari replay is `test_walkthrough_replay.WalkthroughReplay`, one test per game. Which games can be recorded where: `tools/games/walkthroughs/COVERAGE.md`.
 
 ## Status: what is and is not recorded (games)
 

@@ -1,3 +1,4 @@
+# Per-game walkthroughs: see tools/games/walkthroughs/COVERAGE.md (none runnable in CI; no Hatari/TOS/PRGs).
 # Jenkins pr-check for the Hatari fork (host side only).
 #
 # Run in CI: byte-compile every Python tool, then the stdlib unit tests
