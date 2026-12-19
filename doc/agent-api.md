@@ -170,6 +170,13 @@ xbios), `dsp_*`.
 | `POST /state/load` | `path=`, `pause=0` | Restore a snapshot. Takes one frame. Stays paused if it was paused. Snapshots need the same machine configuration they were saved with. |
 | `GET /console` | `since=0` | Text the emulated program wrote to the TOS console (needs `--conout 2`) or with NatFeats `NF_STDERR` (needs `--natfeats on`). Returns `text`, `from`, `next`. Pass `next` as `since` to get only new output. Keeps the last 256 KB. |
 
+### Higher-level tools built on this API
+
+The ST DevBench (`tools/devbench`) adds a source-level debugger page, a
+disassembler and an MCP server on top of the endpoints above, with no changes
+to Hatari: see [tools/devbench/docs/DEBUGGER.md](../tools/devbench/docs/DEBUGGER.md)
+and [DISASSEMBLER.md](../tools/devbench/docs/DISASSEMBLER.md).
+
 ## Recipes
 
 Boot to the desktop and look at it:

@@ -90,6 +90,8 @@ details pre { margin-top: 4px; max-height: none; }
         <button id="pause">Pause</button><button id="resume">Resume</button>
         <button id="reset">Reset</button>
         <button id="stop">Stop</button>
+        <a href="/debug" target="_blank"><button type="button">Debug</button></a>
+        <a href="/disasm" target="_blank"><button type="button">Disassemble</button></a>
       </div>
     </div>
     <div>
@@ -113,6 +115,10 @@ details pre { margin-top: 4px; max-height: none; }
   </div>
   <div class="cards" id="cards"></div>
 </div>
+<style>#capbar:not([hidden]) { display:flex; }</style>
+<div id="capbar" hidden style="position:fixed;left:0;right:0;bottom:0;padding:10px 16px;background:rgba(10,12,16,.94);color:#fff;font-size:18px;border-top:2px solid var(--accent2);gap:14px;align-items:center;z-index:9">
+  <span id="capn" style="opacity:.6;font-size:13px"></span><span id="captext" style="flex:1"></span>
+  <button id="capstop">Stop walkthrough</button></div>
 <script src="/keys.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
@@ -145,6 +151,7 @@ function card(p) {
       <div class="actions">
         ${runnable ? `<button data-build="${esc(p.id)}">Build</button>
         <button class="primary" data-play="${esc(p.id)}" ${p.playable ? "" : "disabled"}>Play</button>` : ""}
+        ${walks[p.id] ? `<button data-watch="${esc(p.id)}" title="${esc(walks[p.id].recorded ? "recorded walkthrough" : "scripted walkthrough, not recorded yet")}">Watch walkthrough</button>` : ""}
         ${p.readme ? `<a href="${p.readme}" target="_blank" rel="noopener">README</a>` : ""}
       </div>
     </div></article>`;
@@ -219,9 +226,38 @@ async function action(id, kind) {
 $("cards").onclick = (e) => {
   const b = e.target.closest("button");
   if (!b) return;
+  if (b.dataset.watch) return watch(b.dataset.watch);
   if (b.dataset.play) action(b.dataset.play, "play");
   if (b.dataset.build) action(b.dataset.build, "build");
 };
+// ---- walkthroughs: started server side, the caption bar follows its status
+let walks = {}, walkTimer = null;
+fetch("/api/walkthrough/list").then(r => r.json()).then(d => {
+  walks = {}; (d.walkthroughs || []).forEach(w => { if (w.available) walks[w.id] = w; }); render();
+}).catch(() => {});
+async function watch(id) {
+  if (busy) return;
+  busy = true; msg("Starting " + id + " and its walkthrough...");
+  try { await api("/api/walkthrough/play", {game: id}); msg(""); followWalk(); }
+  catch (e) { msg(e.message, true); }
+  finally { busy = false; render(); }
+}
+function followWalk() {
+  clearTimeout(walkTimer);
+  walkTimer = setTimeout(async () => {
+    try {
+      const s = await api("/api/walkthrough/status");
+      $("capbar").hidden = !(s.running || s.caption);
+      $("captext").textContent = s.error ? "walkthrough failed: " + s.error : (s.caption || "");
+      $("capn").textContent = s.of ? "step " + s.n + "/" + s.of : "";
+      if (s.running) return followWalk();
+      if (s.finished || s.error || s.stopped) setTimeout(() => { $("capbar").hidden = true; }, s.error ? 8000 : 3000);
+    } catch (e) { $("capbar").hidden = true; }
+  }, 500);
+}
+$("capstop").onclick = async () => { try { await api("/api/walkthrough/stop", {}); } catch (e) { msg(e.message, true); } followWalk(); };
+followWalk();
+
 ["q", "machine", "others"].forEach(id => $(id).addEventListener("input", render));
 
 const hp = (path) => fetch("/api/hatari" + path, {method: "POST"}).then(r => r.ok || r.json().then(d => msg(d.error, true)));

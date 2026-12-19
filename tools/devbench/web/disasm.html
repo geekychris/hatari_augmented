@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ST DevBench: Disassembler</title>
+<style>
+  :root { --bg:#14161a; --fg:#d8dce2; --dim:#7d8590; --acc:#6cb6ff; --line:#262a31; --code:#e6edf3; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:13px/1.35 ui-monospace,Menlo,Consolas,monospace; display:flex; flex-direction:column; height:100vh; }
+  header { display:flex; gap:8px; align-items:center; padding:6px 10px; border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  header a, button { color:var(--acc); background:none; border:1px solid var(--line); border-radius:4px; padding:3px 8px; cursor:pointer; text-decoration:none; font:inherit; }
+  input, select { background:#0d0f12; color:var(--fg); border:1px solid var(--line); border-radius:4px; padding:3px 6px; font:inherit; }
+  #main { flex:1; display:flex; min-height:0; }
+  #list { flex:1; overflow:auto; }
+  #side { width:300px; border-left:1px solid var(--line); padding:8px; overflow:auto; }
+  .row { display:flex; gap:10px; padding:0 8px; white-space:pre; cursor:default; }
+  .row:hover, .row.sel { background:#1d2128; }
+  .addr { color:var(--dim); width:70px; flex:none; } .hex { color:#5b6270; width:130px; flex:none; overflow:hidden; }
+  .lbl { color:#e3b341; } .txt { color:var(--code); } .cm { color:#6e7f6e; } .data .txt { color:#a5a5ff; }
+  .tgt { color:var(--acc); cursor:pointer; text-decoration:underline; }
+  .label-row { padding:4px 8px 0; color:#e3b341; }
+  .xr { cursor:pointer; color:var(--acc); } h4 { margin:8px 0 4px; }
+  #status { color:var(--dim); margin-left:auto; }
+</style>
+</head>
+<body>
+<header>
+  <a href="/">DevBench</a><a href="/arcade">Arcade</a><a href="/debug">Debugger</a>
+  <b>Disassembler</b>
+  <select id="src"><option value="">auto</option><option value="prg">program (PRG)</option><option value="mem">memory</option></select>
+  <input id="memaddr" size="9" placeholder="mem addr" value="0x10000" title="memory source: start address (even)">
+  <input id="memlen" size="9" placeholder="length" value="0x10000" title="memory source: bytes">
+  <input id="goto" size="14" placeholder="go to addr / label">
+  <button id="go">Go</button>
+  <button id="capture" title="profile on, run, then capture executed addresses as code">Capture coverage</button>
+  <button id="clearcov">Clear coverage</button>
+  <a id="export" href="/api/disasm/export" download="export.s">Export .s</a>
+  <input id="file" type="file" accept=".prg,.PRG,.tos,.ttp" title="disassemble an uploaded PRG">
+  <span id="status"></span>
+</header>
+<div id="main">
+  <div id="list"></div>
+  <div id="side"><h4>Cross references</h4><div id="xrefs">Click a row.</div>
+    <h4>Annotate</h4>
+    <div><button id="lbl">Label…</button> <button id="cmt">Comment…</button></div>
+    <div style="margin-top:6px"><select id="kind"><option>code</option><option>data</option><option>byte</option><option>word</option><option>long</option><option>string</option><option>auto</option></select>
+    <button id="region">Mark region to next click…</button></div>
+    <h4>Coverage</h4><pre id="cov"></pre></div>
+</div>
+<script src="disasm.js"></script>
+</body>
+</html>

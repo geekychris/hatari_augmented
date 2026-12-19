@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ST DevBench: Debugger</title>
+<link rel="stylesheet" href="debug.css">
+</head>
+<body>
+<header>
+  <a href="/">DevBench</a><a href="/arcade">Arcade</a><a href="/disasm">Disassembler</a>
+  <b>Debugger</b>
+  <span class="sep"></span>
+  <button id="btn-attach" title="read the current state">Attach</button>
+  <button id="btn-resume" class="primary" title="F5">Run</button>
+  <button id="btn-pause" title="F6">Pause</button>
+  <button id="btn-into" title="F11">Step into</button>
+  <button id="btn-over" title="F10">Step over</button>
+  <button id="btn-out" title="Shift+F11">Step out</button>
+  <button id="btn-line" title="step over one source line">Line</button>
+  <button id="btn-runto" title="run to the selected line / address">Run to cursor</button>
+  <button id="btn-reverse" title="go back to the previous stop (deterministic snapshots)">Reverse</button>
+  <span class="sep"></span>
+  <span id="state" class="state">not attached</span>
+  <span id="msg" class="msg"></span>
+</header>
+<main>
+  <section id="left">
+    <div class="bar"><b>Source</b> <select id="file"></select> <span id="where"></span></div>
+    <div id="source" class="code" tabindex="0"></div>
+    <div class="bar"><b>Disassembly</b></div>
+    <div id="disasm" class="code small"></div>
+  </section>
+  <section id="right">
+    <div class="box"><h4>Registers</h4><div id="regs" class="regs"></div><div id="flags"></div></div>
+    <div class="box"><h4>Call stack <small id="stackhow"></small></h4><ol id="callstack"></ol></div>
+    <div class="box"><h4>Watch</h4>
+      <div id="watches"></div>
+      <input id="expr" placeholder="d0 + 1, word(counter), *a7 …" size="22"><button id="btn-addexpr">Add</button>
+    </div>
+    <div class="box"><h4>Breakpoints</h4>
+      <div id="bps"></div>
+      <input id="bp-spec" placeholder="file:line, address or symbol" size="22">
+      <input id="bp-cond" placeholder="condition (optional)" size="16"><button id="btn-addbp">Add</button>
+    </div>
+    <div class="box"><h4>Watchpoints</h4>
+      <div id="wps"></div>
+      <input id="wp-addr" placeholder="address / symbol" size="14">
+      <select id="wp-size"><option value="1">byte</option><option value="2" selected>word</option><option value="4">long</option></select>
+      <select id="wp-mode"><option value="w">write</option><option value="r">read (slow)</option><option value="rw">read/write (slow)</option></select>
+      <button id="btn-addwp">Add</button> <button id="btn-scanwp" title="single-step until a read / read-write watchpoint is touched">Scan</button>
+    </div>
+    <div class="box"><h4>Memory</h4>
+      <input id="mem-addr" placeholder="address / symbol" size="14"> <input id="mem-len" value="128" size="4">
+      <label><input type="checkbox" id="mem-io"> allow I/O area</label> <button id="btn-mem">Show</button>
+      <div id="mem" class="code small"></div>
+    </div>
+    <div class="box"><h4>Hardware</h4>
+      <select id="hwpanel"></select> <button id="btn-hw">Read</button>
+      <div id="hwout" class="hw"></div>
+    </div>
+  </section>
+</main>
+<script src="debug.js"></script>
+</body>
+</html>
