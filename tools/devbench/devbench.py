@@ -20,6 +20,10 @@ ports (geekychris/atari_st_games) built and run from it.
     /disasm                             the disassembler: listing, xrefs, annotations, export
                                         (tools/devbench/docs/DISASSEMBLER.md)
     /api/disasm/{range,xrefs,export,annotate,coverage,upload}
+    /debug                              the debugger: source, registers, stack, memory, watches,
+                                        hardware inspectors (tools/devbench/docs/DEBUGGER.md)
+    /api/debug/{state,attach,pause,resume,step,run,reverse,breakpoints,watchpoints,exprs,
+                memory,regs,source,files,symbols,hw,panels}
     /api/symbols?find=X                 the CPU symbols whose name contains X (Hatari debugger
                                         "symbols name X"): {"symbols": [{"addr", "type", "name"}]}
     /api/hatari/start          POST     {"machine": "ste"}: Hatari at the EmuTOS desktop
@@ -54,6 +58,8 @@ WEB = os.path.join(HERE, "web")
 sys.path.insert(0, os.path.join(REPO, "tools", "games"))
 import launcher as games  # noqa: E402  (tools/games/launcher.py)
 sys.path.insert(0, HERE)
+import debug_api  # noqa: E402
+import debugger  # noqa: E402
 import disasm_api  # noqa: E402
 
 RUN_SCRIPT = games.RUN_SCRIPT
@@ -61,7 +67,7 @@ DESKTOP_TOS = os.path.join(REPO, games.DEFAULT_TOS["other"])
 MACHINES = ("st", "megast", "ste", "megaste", "tt", "falcon")
 GST2ASCII = os.path.join(REPO, "build", "tools", "debugger", "gst2ascii")   # PRG symbols -> nm format
 HATARI_BINS = ("build/src/Hatari.app/Contents/MacOS/Hatari", "build/src/hatari")
-FEATURES = ["disasm"]       # new pages and APIs; /api/health only ever gains keys
+FEATURES = ["disasm", "debugger"]       # new pages and APIs; /api/health only ever gains keys
 STATIC = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
           ".css": "text/css; charset=utf-8"}
 
@@ -145,6 +151,7 @@ class Bench:
         self.lock = threading.Lock()
         self.playing = None     # the project last started from here
         self.disasm = disasm_api.DisasmService(self)
+        self.debug = debug_api.DebugService(self)
 
     def launcher(self):
         lr = games.Launcher(self.ini)
@@ -394,6 +401,7 @@ class Bench:
 class Handler(BaseHTTPRequestHandler):
     bench = None  # set by serve()
     server_version = "STDevBench"
+    wbufsize = 1 << 16      # headers and body in one send: no Nagle/delayed-ACK stall per request
 
     def log_message(self, fmt, *args):
         pass
@@ -423,6 +431,19 @@ class Handler(BaseHTTPRequestHandler):
         if not isinstance(d, dict):
             raise ValueError("body must be a JSON object")
         return d
+
+    def debug_route(self, method, parts, url):
+        q = {k: v[0] for k, v in urllib.parse.parse_qs(url.query).items()}
+        try:
+            body = self.json_body() if method in ("POST", "DELETE") else {}
+            status, out = debug_api.route(self.bench.debug, method, parts, q, body)
+            return self.send(status, out)
+        except debugger.DebugError as e:
+            return self.error(e.status, str(e))
+        except OSError as e:
+            return self.error(502, "Hatari isn't answering on port %d (%s)" % (self.bench.port, getattr(e, "reason", e)))
+        except (KeyError, TypeError) as e:
+            return self.error(400, "bad request: %s" % e)
 
     def disasm_route(self, method, name, url):
         svc = self.bench.disasm
@@ -481,6 +502,8 @@ class Handler(BaseHTTPRequestHandler):
                                        "features": FEATURES})
             if rest[:1] == ["disasm"] and len(rest) == 2:
                 return self.disasm_route(method, rest[1], url)
+            if rest[:1] == ["debug"] and len(rest) >= 2:
+                return self.debug_route(method, rest[1:], url)
             if rest == ["projects"] and method == "GET":
                 return self.send(200, b.projects())
             if rest == ["arcade"] and method == "GET":

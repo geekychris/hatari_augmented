@@ -10,8 +10,12 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import mcp_server  # noqa: E402
 
 # Pinned: adding or renaming a tool is a deliberate change that updates this list.
-EXPECTED = ["devbench_health", "disasm_range", "disasm_xrefs", "disasm_annotate", "disasm_export", "disasm_coverage"]
-REQUIRED = {"disasm_xrefs": ["addr"]}
+EXPECTED = ["devbench_health", "disasm_range", "disasm_xrefs", "disasm_annotate", "disasm_export", "disasm_coverage",
+            "dbg_state", "dbg_pause", "dbg_resume", "dbg_step", "dbg_run_to", "dbg_run_frames", "dbg_reverse",
+            "dbg_breakpoint", "dbg_breakpoints", "dbg_watchpoint", "dbg_watch", "dbg_memory", "dbg_regs", "dbg_source",
+            "dbg_hw"]
+REQUIRED = {"disasm_xrefs": ["addr"], "dbg_step": ["kind"], "dbg_run_frames": ["frames"], "dbg_watchpoint": ["addr"],
+            "dbg_memory": ["addr"], "dbg_source": ["file"], "dbg_hw": ["panel"]}
 
 
 class Rec(mcp_server.Client):
@@ -57,6 +61,25 @@ class McpTest(unittest.TestCase):
             self.assertFalse(r["isError"], name)
             self.assertEqual(self.rec.calls[0][:2], route)
         self.assertEqual(self.rec.calls[0][3], {"action": "capture"})
+
+    def test_debug_calls_map_to_routes(self):
+        cases = [("dbg_state", {}, ("GET", "/api/debug/state")),
+                 ("dbg_step", {"kind": "into"}, ("POST", "/api/debug/step")),
+                 ("dbg_run_to", {"file": "a.c", "line": 3}, ("POST", "/api/debug/run")),
+                 ("dbg_breakpoint", {"addr": "main", "cond": "d0 == 1"}, ("POST", "/api/debug/breakpoints")),
+                 ("dbg_breakpoints", {"delete_id": 3}, ("DELETE", "/api/debug/breakpoints")),
+                 ("dbg_watch", {"expr": "d0"}, ("POST", "/api/debug/exprs")),
+                 ("dbg_memory", {"addr": "main", "len": 16}, ("GET", "/api/debug/memory")),
+                 ("dbg_memory", {"addr": "0x1000", "hex": "00"}, ("POST", "/api/debug/memory")),
+                 ("dbg_hw", {"panel": "mfp"}, ("GET", "/api/debug/hw"))]
+        for name, args, route in cases:
+            self.rec.calls.clear()
+            self.assertFalse(self.rpc("tools/call", {"name": name, "arguments": args})["result"]["isError"], name)
+            self.assertEqual(self.rec.calls[0][:2], route, name)
+        self.rec.calls.clear()
+        self.rpc("tools/call", {"name": "dbg_watchpoint", "arguments": {"addr": "counter", "mode": "r", "run_scan": True, "bound": 9}})
+        self.assertEqual([c[1] for c in self.rec.calls], ["/api/debug/watchpoints", "/api/debug/watchpoints/run"])
+        self.assertEqual(self.rec.calls[1][3], {"bound": 9})
 
     def test_errors(self):
         self.assertEqual(self.rpc("tools/call", {"name": "nope"})["error"]["code"], -32602)

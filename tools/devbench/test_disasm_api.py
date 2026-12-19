@@ -77,10 +77,10 @@ class Base(unittest.TestCase):
         hport = free_port()
         if hatari:
             fake = ThreadingHTTPServer(("127.0.0.1", hport), Agent)
-            threading.Thread(target=fake.serve_forever, daemon=True).start()
+            threading.Thread(target=fake.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()
             self.addCleanup(fake.shutdown)
         bench = devbench.serve(0, hport, os.path.join(self.tmp.name, "games.ini"))
-        threading.Thread(target=bench.serve_forever, daemon=True).start()
+        threading.Thread(target=bench.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()
         self.addCleanup(bench.shutdown)
         self.base = "http://127.0.0.1:%d" % bench.server_address[1]
 

@@ -108,12 +108,13 @@ def reglist(mask, predec):
 
 
 class Insn:
-    __slots__ = ("addr", "size", "data", "mnem", "sz", "ops", "flow", "target", "refs", "valid")
+    __slots__ = ("addr", "size", "data", "mnem", "sz", "ops", "flow", "target", "refs", "valid", "acc")
 
     def __init__(self, addr, data, mnem, sz=None, ops=(), flow=None, target=None, refs=(), valid=True):
         self.addr, self.data, self.mnem, self.sz = addr, bytes(data), mnem, sz
         self.size = len(self.data)
         self.ops, self.flow, self.target, self.refs, self.valid = list(ops), flow, target, list(refs), valid
+        self.acc = ""           # access letter per operand: r w m (rmw) a (address only) - (none)
 
     @property
     def end(self):
@@ -254,6 +255,7 @@ def decode(buf, off, pc):
         return _data(pc, buf, off)
     mnem, sz, ops, acc, flow, target = r
     ins = Insn(pc, buf[off:rd.pos], mnem, sz, ops, flow, target, _refs(ops, acc, sz))
+    ins.acc = acc
     return ins
 
 

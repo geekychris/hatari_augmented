@@ -429,8 +429,9 @@ def _fix_ccr(words):
     return words
 
 
-def assemble(text, org=0, labels=None):
-    """Assemble a listing; returns (bytes, labels)."""
+def assemble(text, org=0, labels=None, listing=None):
+    """Assemble a listing; returns (bytes, labels).  ``listing``, if a list, receives
+    (line number, address) for every line that emitted bytes."""
     lines = []
     for ln, raw in enumerate(text.splitlines(), 1):
         line = raw.split(";")[0].rstrip()
@@ -467,6 +468,8 @@ def assemble(text, org=0, labels=None):
                         pc += n
                     continue
                 b = encode_insn(s, pc, syms if final else _Zero(syms))
+                if final and listing is not None:
+                    listing.append((ln, pc))
                 out += b
                 pc += len(b)
             except AsmError as e:

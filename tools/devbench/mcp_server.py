@@ -112,6 +112,113 @@ def _coverage(c, a):
     return c.request("POST", "/api/disasm/coverage", pick(a, "src", "base", "len"), {"action": a.get("action", "status")})
 
 
+def _call(c, method, path, params=None, body=None):
+    return c.request(method, "/api/debug/" + path, params, body)
+
+
+@tool("dbg_state", "Debugger view: state, registers (with the ones changed since the last stop), flags, source "
+      "line, disassembly at PC, call stack, watch expressions, breakpoints, watchpoints.", obj({}))
+def _dstate(c, a):
+    return _call(c, "GET", "state")
+
+
+@tool("dbg_pause", "Stop the CPU at the next instruction and return the debugger view.", obj({}))
+def _dpause(c, a):
+    return _call(c, "POST", "pause", body={})
+
+
+@tool("dbg_resume", "Run. With wait=true block until the next stop (breakpoint, watchpoint, ...).",
+      obj({"wait": {"type": "boolean"}, "timeout_ms": {"type": "integer", "minimum": 100}}))
+def _dresume(c, a):
+    return _call(c, "POST", "resume", body=a)
+
+
+@tool("dbg_step", "Step: into, over, out, line (over) or line_into; returns the new view.",
+      obj({"kind": {"type": "string", "enum": ["into", "over", "out", "line", "line_into"]}}, ["kind"]))
+def _dstep(c, a):
+    return _call(c, "POST", "step", body=a)
+
+
+@tool("dbg_run_to", "Run to a source line {file, line} or an address {addr} and stop there.",
+      obj({"file": {"type": "string"}, "line": {"type": "integer"}, "addr": ADDR}))
+def _drunto(c, a):
+    return _call(c, "POST", "run", body={"to": a})
+
+
+@tool("dbg_run_frames", "Run exactly N emulated frames, then stop.", obj({"frames": {"type": "integer", "minimum": 1}}, ["frames"]))
+def _dframes(c, a):
+    return _call(c, "POST", "run", body=a)
+
+
+@tool("dbg_reverse", "Go back to the previous stop (deterministic snapshots taken before each forward action).", obj({}))
+def _drev(c, a):
+    return _call(c, "POST", "reverse", body={})
+
+
+@tool("dbg_breakpoint", "Add a breakpoint at {file, line} or {addr} (address or symbol), optional condition "
+      "(C-like: d0 == 3 && word(counter) > 2) and once.",
+      obj({"file": {"type": "string"}, "line": {"type": "integer"}, "addr": ADDR, "cond": {"type": "string"},
+           "once": {"type": "boolean"}}))
+def _dbp(c, a):
+    return _call(c, "POST", "breakpoints", body=a)
+
+
+@tool("dbg_breakpoints", "List breakpoints; with delete_id remove one.", obj({"delete_id": {"type": "integer"}}))
+def _dbps(c, a):
+    if "delete_id" in a:
+        return _call(c, "DELETE", "breakpoints", {"id": a["delete_id"]}, {})
+    return _call(c, "GET", "breakpoints")
+
+
+@tool("dbg_watchpoint", "Add a watchpoint on an address/symbol: mode w (native, fast), r or rw (host single-stepping, "
+      "slow; run_scan=true then steps until it is touched, bounded by `bound`).",
+      obj({"addr": ADDR, "size": {"type": "integer", "enum": [1, 2, 4]}, "mode": {"type": "string", "enum": ["w", "r", "rw"]},
+           "cond": {"type": "string"}, "run_scan": {"type": "boolean"}, "bound": {"type": "integer", "minimum": 1}}, ["addr"]))
+def _dwp(c, a):
+    a = dict(a)
+    scan, bound = a.pop("run_scan", False), a.pop("bound", 5000)
+    out = _call(c, "POST", "watchpoints", body=a)
+    return _call(c, "POST", "watchpoints/run", body={"bound": bound}) if scan else out
+
+
+@tool("dbg_watch", "Add a watch expression (d0, a7, pc, flags fz fc.., byte()/word()/long(), symbols, * deref, "
+      "C operators) or remove one with delete_id.", obj({"expr": {"type": "string"}, "delete_id": {"type": "integer"}}))
+def _dwatch(c, a):
+    if "delete_id" in a:
+        return _call(c, "DELETE", "exprs", {"id": a["delete_id"]}, {})
+    if "expr" in a:
+        return _call(c, "POST", "exprs", body={"expr": a["expr"]})
+    return _call(c, "GET", "exprs")
+
+
+@tool("dbg_memory", "Read memory (hex + ASCII + nearest symbol), or write with hex=. Writes clear the reverse history. "
+      "The I/O area $ff0000+ needs io=true (reads there can have side effects).",
+      obj({"addr": ADDR, "len": {"type": "integer", "minimum": 1, "maximum": 4096}, "hex": {"type": "string"},
+           "io": {"type": "boolean"}}, ["addr"]))
+def _dmem(c, a):
+    if "hex" in a:
+        return _call(c, "POST", "memory", body={"addr": a["addr"], "hex": a["hex"]})
+    return _call(c, "GET", "memory", {"addr": a["addr"], "len": a.get("len", 256), "io": "1" if a.get("io") else None})
+
+
+@tool("dbg_regs", "Set registers (d0-d7, a0-a7, pc, sr) to values; clears the reverse history.",
+      obj({r: {"type": "string"} for r in ["d%d" % i for i in range(8)] + ["a%d" % i for i in range(8)] + ["pc", "sr"]}))
+def _dregs(c, a):
+    return _call(c, "POST", "regs", body=a)
+
+
+@tool("dbg_source", "A source file of the program being debugged (confined to its project directory).",
+      obj({"file": {"type": "string"}}, ["file"]))
+def _dsrc(c, a):
+    return _call(c, "GET", "source", {"file": a["file"]})
+
+
+@tool("dbg_hw", "Hardware inspector panel: shifter, mfp, blitter, dmasound, videl, ym, crossbar, ikbd, acia, video.",
+      obj({"panel": {"type": "string"}, "machine": {"type": "string", "enum": ["st", "ste", "falcon"]}}, ["panel"]))
+def _dhw(c, a):
+    return _call(c, "GET", "hw", pick(a, "panel", "machine"))
+
+
 def validate(schema, args):
     if not isinstance(args, dict):
         raise ToolError("arguments must be an object")
