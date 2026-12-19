@@ -1,0 +1,25 @@
+# Jenkins pr-check for the Hatari fork (host side only).
+#
+# Run in CI: byte-compile every Python tool, then the stdlib unit tests
+# (tools/devbench, tools/games).  Nothing is written into the checkout or HOME.
+#
+# NOT run in CI: the C emulator core and its CTest suites (tests/).  They need
+# SDL2 and libpng development headers, which no verify-image capability pack
+# provides, and the cross toolchains are Docker based (no Docker in the pods).
+# Run them locally: cmake -S . -B build && cmake --build build && ctest --test-dir build
+# The GTK python-ui runtime and hatari_agent.py are only compile-checked.
+stack: c-make
+commands:
+  verify: >-
+    python3 -c "import os;
+    [compile(open(os.path.join(r, f), 'rb').read(), os.path.join(r, f), 'exec')
+    for d in ('tools', 'python-ui') for r, _, fs in os.walk(d) for f in fs if f.endswith('.py')]"
+    && python3 tools/devbench/test_devbench.py
+    && python3 tools/games/test_launcher.py
+environment:
+  env:
+    TZ: UTC
+    PYTHONDONTWRITEBYTECODE: "1"
+    SDL_VIDEODRIVER: dummy
+    SDL_AUDIODRIVER: dummy
+  capabilities: [python-3]
