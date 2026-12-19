@@ -42,6 +42,13 @@ class WalkthroughService:
                      if f.endswith((".png", ".gif"))] if os.path.isdir(os.path.join(d, "screenshots")) else []
             out.append({"id": g.id, "title": g.title, "available": True, "captions": wt.captions(steps),
                         "recorded": bool(shots), "markdown": os.path.join(d, "WALKTHROUGH.md")})
+        d = wt.locate("dbtest")                  # the bundled sample project: listed, replayed by the tests
+        if d:
+            shots = os.path.join(d, "screenshots")
+            out.append({"id": "dbtest", "title": "dbtest (sample)", "available": True, "sample": True, "playable": False,
+                        "captions": wt.captions(wt.load("dbtest")[1]),
+                        "recorded": os.path.isdir(shots) and any(f.endswith((".png", ".gif")) for f in os.listdir(shots)),
+                        "markdown": os.path.join(d, "WALKTHROUGH.md")})
         return {"ok": True, "walkthroughs": out}
 
     def status(self):
@@ -59,6 +66,9 @@ class WalkthroughService:
         with self.lock:
             if self.thread is not None and self.thread.is_alive():
                 raise WalkError("a walkthrough is already playing (%s): stop it first" % self.st["game"], 409)
+        if gid == "dbtest":
+            raise WalkError("dbtest is a sample: replay it with tools/games/test_walkthrough_sample.py "
+                            "(fake agent); it has no ST program to launch", 409)
         try:
             _, g, kind = self.bench.find(gid)
         except KeyError:

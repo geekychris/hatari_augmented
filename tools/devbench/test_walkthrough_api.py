@@ -67,6 +67,15 @@ class WalkApi(unittest.TestCase):
         self.assertFalse(by["lander"]["recorded"])
         self.assertFalse(by["plain"]["available"])
 
+    def test_list_includes_the_recorded_sample(self):
+        code, d = self.j("GET", "/api/walkthrough/list")
+        sample = {w["id"]: w for w in d["walkthroughs"]}["dbtest"]
+        self.assertTrue(sample["recorded"])
+        self.assertTrue(sample["sample"])
+        self.assertEqual(len(sample["captions"]), 3)
+        code, err = self.j("POST", "/api/walkthrough/play", {"game": "dbtest"})
+        self.assertEqual(code, 409)
+
     def test_play_runs_the_script_and_reports_captions(self):
         code, s = self.j("POST", "/api/walkthrough/play", {"game": "lander", "build": False})
         self.assertEqual(code, 200)

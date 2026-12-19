@@ -1,0 +1,15 @@
+# Sample walkthrough on the bundled debug-test program (tools/devbench/testprog/dbtest.s).
+# Recorded and replayed against the deterministic fake agent; see WALKTHROUGH.md, Status.
+caption dbtest is loaded and still at its first instruction: the palette is black
+shot before
+caption Run two frames: the program sets palette register 0 and counts its loop
+run 2
+shot after
+expect running
+expect screen_not_blank
+expect screen_differs before after
+caption The loop counter in memory reached 4
+run 3
+shot done
+expect mem 0x1005e 2 == 4
+expect running

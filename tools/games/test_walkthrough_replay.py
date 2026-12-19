@@ -53,6 +53,14 @@ class WalkthroughReplay(unittest.TestCase):
         self.assertEqual(rc, 0, out)
 
 
+class SampleLive(unittest.TestCase):
+    """The sample script on real Hatari: needs a dbtest PRG built for the ST (not part of this repo's CI)."""
+
+    def test_dbtest_live(self):
+        self.skipTest("dbtest has no ST PRG build in this repository; the sample is replayed against the "
+                      "fake agent in test_walkthrough_sample (needs Hatari, TOS and a built dbtest.prg)")
+
+
 for _gid in ids():
     setattr(WalkthroughReplay, "test_" + _gid, (lambda gid: lambda self: self.replay(gid))(_gid))
 

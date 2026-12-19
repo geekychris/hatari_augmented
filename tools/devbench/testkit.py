@@ -506,8 +506,21 @@ class FakeAgent:
         if path.startswith("/input/") or path in ("/emu/pause", "/emu/resume", "/config"):
             return 200, {"ok": True}
         if path == "/screen":
-            return 200, b"\x89PNG fake"
+            return 200, self.screen_png()
         return 404, {"ok": False, "error": "no route " + path}
+
+    def screen_png(self):
+        """A 64x40 PNG derived from machine state: background = palette register 0 ($ffff8240,
+        4 bits per channel), plus a bar whose width is the dbtest ``counter`` word.  Deterministic."""
+        if "counter" not in self.symbols:
+            return b"\x89PNG fake"
+        import sys
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "games"))
+        import walkthrough as wt
+        pal = self.cpu.rd(0xFFFF8240, 2, log=False) & 0x777
+        bg = tuple(((pal >> sh) & 7) * 36 for sh in (8, 4, 0))
+        bar = self.cpu.rd(self.symbols["counter"], 2, log=False)
+        return wt.make_png(64, 40, lambda x, y: (255, 200, 0) if 16 <= y < 24 and x < 8 * bar else bg)
 
     # -- serving --------------------------------------------------------------------
     def start(self):
@@ -599,3 +612,22 @@ def dbtest_rig(**kw):
     agent = FakeAgent(cpu, symbols={k: v for k, v in labels.items()}, **kw)
     agent.start()
     return agent, ToyBench(agent.port, {k: v for k, v in labels.items() if k in ("main", "sum", "counter", "start")}), labels, info, src
+
+
+def serve_dbtest(port=None):
+    """Start the dbtest fake agent (no emulator needed) and return (agent, port)."""
+    agent, _, _, _, _ = dbtest_rig()
+    return agent, agent.port
+
+
+if __name__ == "__main__":
+    import sys
+    import time
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "games"))
+    _a, _p = serve_dbtest()
+    print("fake dbtest agent on port %d (ctrl-c to stop)" % _p, flush=True)
+    try:
+        while True:
+            time.sleep(1)
+    except KeyboardInterrupt:
+        pass
