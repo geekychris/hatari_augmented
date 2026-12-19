@@ -113,8 +113,12 @@ Options: `--port` (3520), `--hatari-port` (7777, or `$AGENT_PORT`),
 Two DevBenches can run side by side on different `--port` and
 `--hatari-port`.
 
-There's no MCP endpoint, unlike the other devbenches: Claude drives Hatari
-through the agent API directly (the `hatari-agent` skill).
+| `/disasm`, `GET /api/disasm/{range,xrefs,export}`, `POST /api/disasm/{annotate,coverage,upload}` | the disassembler ([docs/DISASSEMBLER.md](docs/DISASSEMBLER.md)) |
+
+**MCP.** `python3 tools/devbench/mcp_server.py` is a stdio MCP server over this
+REST API (`DEVBENCH_URL`, default `http://127.0.0.1:3520`): `devbench_health`
+and `disasm_*` tools. Claude can also drive Hatari directly through the agent
+API (the `hatari-agent` skill).
 
 A Hatari the DevBench starts runs in its process group, so stopping the
 DevBench with its group (as Switchboard does) stops Hatari too.
@@ -122,5 +126,6 @@ DevBench with its group (as Switchboard does) stops Hatari too.
 ## Tests
 
 ```sh
-python3 tools/devbench/test_devbench.py
+python3 tools/devbench/test_devbench.py          # the DevBench against a fake agent API
+python3 -m unittest discover -s tools/devbench   # everything (stdlib only; ~20 s)
 ```

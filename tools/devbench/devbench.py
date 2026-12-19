@@ -17,6 +17,9 @@ ports (geekychris/atari_st_games) built and run from it.
     /api/projects/{id}/readme           its README.md
     /api/arcade                         {"games": [...]}: the projects that are games
     /api/arcade/play           POST     {"game": id, "build": true}: same as .../run
+    /disasm                             the disassembler: listing, xrefs, annotations, export
+                                        (tools/devbench/docs/DISASSEMBLER.md)
+    /api/disasm/{range,xrefs,export,annotate,coverage,upload}
     /api/symbols?find=X                 the CPU symbols whose name contains X (Hatari debugger
                                         "symbols name X"): {"symbols": [{"addr", "type", "name"}]}
     /api/hatari/start          POST     {"machine": "ste"}: Hatari at the EmuTOS desktop
@@ -50,12 +53,15 @@ REPO = os.path.abspath(os.path.join(HERE, "..", ".."))
 WEB = os.path.join(HERE, "web")
 sys.path.insert(0, os.path.join(REPO, "tools", "games"))
 import launcher as games  # noqa: E402  (tools/games/launcher.py)
+sys.path.insert(0, HERE)
+import disasm_api  # noqa: E402
 
 RUN_SCRIPT = games.RUN_SCRIPT
 DESKTOP_TOS = os.path.join(REPO, games.DEFAULT_TOS["other"])
 MACHINES = ("st", "megast", "ste", "megaste", "tt", "falcon")
 GST2ASCII = os.path.join(REPO, "build", "tools", "debugger", "gst2ascii")   # PRG symbols -> nm format
 HATARI_BINS = ("build/src/Hatari.app/Contents/MacOS/Hatari", "build/src/hatari")
+FEATURES = ["disasm"]       # new pages and APIs; /api/health only ever gains keys
 STATIC = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
           ".css": "text/css; charset=utf-8"}
 
@@ -138,6 +144,7 @@ class Bench:
         # one build or start at a time; agent API calls go straight through
         self.lock = threading.Lock()
         self.playing = None     # the project last started from here
+        self.disasm = disasm_api.DisasmService(self)
 
     def launcher(self):
         lr = games.Launcher(self.ini)
@@ -417,6 +424,32 @@ class Handler(BaseHTTPRequestHandler):
             raise ValueError("body must be a JSON object")
         return d
 
+    def disasm_route(self, method, name, url):
+        svc = self.bench.disasm
+        q = {k: v[0] for k, v in urllib.parse.parse_qs(url.query).items()}
+        try:
+            if name == "range" and method == "GET":
+                return self.send(200, svc.range(q))
+            if name == "xrefs" and method == "GET":
+                return self.send(200, svc.xrefs(q))
+            if name == "export" and method == "GET":
+                text, stats = svc.export(q)
+                return self.send(200, text.encode(), "text/plain; charset=utf-8")
+            if name == "annotate" and method == "POST":
+                return self.send(200, svc.annotate(q, self.json_body()))
+            if name == "coverage" and method in ("GET", "POST"):
+                return self.send(200, svc.coverage(q, self.json_body() if method == "POST" else {}))
+            if name == "upload" and method == "POST":
+                svc.set_upload(q.get("name", "upload"), self.body())
+                return self.send(200, {"ok": True})
+        except disasm_api.DisasmError as e:
+            return self.error(e.status, str(e))
+        except OSError as e:
+            return self.error(502, "Hatari isn't answering on port %d (%s)" % (self.bench.port, getattr(e, "reason", e)))
+        except RuntimeError as e:
+            return self.error(409, str(e))
+        return self.error(404, "not found")
+
     def do_GET(self):
         self.route("GET")
 
@@ -431,7 +464,8 @@ class Handler(BaseHTTPRequestHandler):
         url = urlsplit(self.path)
         parts = [p for p in url.path.split("/") if p]
         try:
-            page = {"/": "index.html", "/arcade": "arcade.html"}.get(url.path, url.path[1:])
+            page = {"/": "index.html", "/arcade": "arcade.html", "/disasm": "disasm.html",
+                    "/debug": "debug.html"}.get(url.path, url.path[1:])
             if method == "GET" and "/" not in page and os.path.splitext(page)[1] in STATIC \
                     and os.path.exists(os.path.join(WEB, page)):
                 with open(os.path.join(WEB, page), "rb") as f:
@@ -443,7 +477,10 @@ class Handler(BaseHTTPRequestHandler):
                 up = b.running()
                 return self.send(200, {"ok": True, "hatari": up, "hatari_port": b.port,
                                        "playing": b.playing if up else None,
-                                       "games_ini": b.ini, "repo": REPO, "toolchain": b.toolchain()})
+                                       "games_ini": b.ini, "repo": REPO, "toolchain": b.toolchain(),
+                                       "features": FEATURES})
+            if rest[:1] == ["disasm"] and len(rest) == 2:
+                return self.disasm_route(method, rest[1], url)
             if rest == ["projects"] and method == "GET":
                 return self.send(200, b.projects())
             if rest == ["arcade"] and method == "GET":

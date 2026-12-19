@@ -14,8 +14,8 @@ commands:
     python3 -c "import os;
     [compile(open(os.path.join(r, f), 'rb').read(), os.path.join(r, f), 'exec')
     for d in ('tools', 'python-ui') for r, _, fs in os.walk(d) for f in fs if f.endswith('.py')]"
-    && python3 tools/devbench/test_devbench.py
-    && python3 tools/games/test_launcher.py
+    && python3 -m unittest discover -s tools/devbench -p "test_*.py"
+    && python3 -m unittest discover -s tools/games -p "test_*.py"
 environment:
   env:
     TZ: UTC
