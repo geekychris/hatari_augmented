@@ -216,6 +216,12 @@ class CheckedInWalkthroughs(unittest.TestCase):
             if not shots:
                 self.assertIn("not yet recorded", text, gid)
 
+    def test_coverage_lists_every_game(self):
+        with open(os.path.join(wt.ROOT, "COVERAGE.md"), encoding="utf-8") as f:
+            cov = f.read()
+        for gid in self.dirs():
+            self.assertEqual(cov.count("`%s`" % gid), 1, gid)
+
     def test_index_lists_every_game(self):
         with open(os.path.join(wt.ROOT, "INDEX.md"), encoding="utf-8") as f:
             idx = f.read()
