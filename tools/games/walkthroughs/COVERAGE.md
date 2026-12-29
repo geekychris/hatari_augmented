@@ -18,7 +18,24 @@ games differ from run to run), and it plays only a few seconds: it is not a test
 * TOS: EmuTOS 1.4 (192k for `st`, 1024k for the others)
 * toolchain: the m68k-atari-mintelf tarballs of `tools/agent/fetch-cross-mint.sh`
 
-Moving the games pin means recording again.
+## Checked-in game binaries
+
+The toolchain is x86-64 binaries only, so that the replays run on any host CPU its output is checked in:
+`prebuilt.tar.xz` holds the programs, and `prebuilt.manifest` the games commit and the SHA-256 of every
+file the games' Makefiles put in `build/`. Files that are copies of files the games repository tracks
+(music, levels) are not in the archive; they are copied from the checkout (`../prebuilt.py`). The programs
+are built from the MIT-licensed `atari_st_games` and statically link mintlib and libgcc.
+
+On x86-64 pr-check rebuilds every game and fails if anything differs from the manifest. Elsewhere (arm64
+Jenkins) that check is skipped by name, so only an x86-64 run shows that the binaries match the sources.
+
+Moving the games pin (x86-64 only) means recording again and re-packing: change the pin in
+`ci/walkthroughs.sh`, build the games in a fresh checkout of it, then
+
+```sh
+python3 tools/games/prebuilt.py pack /path/to/atari_st_games \
+    tools/games/walkthroughs/prebuilt.tar.xz tools/games/walkthroughs/prebuilt.manifest
+```
 
 ## Re-recording a game
 

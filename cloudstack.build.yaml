@@ -9,10 +9,12 @@
 # says so; REQUIRE_EMULATOR=1 makes that a failure.  The fullscreen screen
 # tests skip without ImageMagick/libpng; REQUIRE_SCREEN=1 makes that a failure.
 #
-# Then every game walkthrough is replayed on that Hatari (ci/walkthroughs.sh):
-# the m68k toolchain, EmuTOS, libpng and the games repository are fetched, pinned
-# and checksummed; a failed download fails the run (WALKTHROUGHS=0 leaves the
-# replays out, for offline use).  See tools/games/walkthroughs/COVERAGE.md.
+# Then every game walkthrough is replayed on that Hatari (ci/walkthroughs.sh), on
+# any host CPU, from checked-in game binaries: EmuTOS, libpng and the games
+# repository are fetched, pinned and checksummed; a failed download fails the run
+# (WALKTHROUGHS=0 leaves the replays out, for offline use).  On x86-64 the m68k
+# toolchain (x86-64 only) is fetched too and the binaries are checked against a
+# rebuild.  See tools/games/walkthroughs/COVERAGE.md.
 #
 # NOT run in CI: anything needing Docker or a browser, and examples/interact/tests.
 # The GTK python-ui runtime is only compile-checked.

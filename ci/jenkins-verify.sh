@@ -2,8 +2,8 @@
 # Host-side checks run by Jenkins pr-check (see cloudstack.build.yaml).
 # Run from anywhere: sh ci/jenkins-verify.sh
 # REQUIRE_EMULATOR=1, REQUIRE_SCREEN=1: fail instead of skipping (README.md).
-# After CTest the game walkthroughs are replayed (ci/walkthroughs.sh, needs the network
-# and Linux x86-64); WALKTHROUGHS=0 leaves them out, e.g. to run offline.
+# After CTest the game walkthroughs are replayed (ci/walkthroughs.sh, needs the network;
+# x86-64 also rebuilds the games); WALKTHROUGHS=0 leaves them out, e.g. to run offline.
 set -eu
 
 cd "$(dirname "$0")/.."
