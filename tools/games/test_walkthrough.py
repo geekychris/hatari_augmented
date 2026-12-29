@@ -55,6 +55,9 @@ class FakeAgent:
             return 200, "image/png", wt.make_png(8, 6, px)
         if path == "/emu/run" and self.fail_run:
             return 500, "application/json", b'{"ok":false,"error":"boom"}'
+        if path == "/emu/reset":            # like h_reset: unpauses unless pause=1
+            self.state = "paused" if (params or {}).get("pause") else "running"
+            return 200, "application/json", json.dumps({"ok": True, "state": self.state}).encode()
         if path == "/status":
             return 200, "application/json", json.dumps({"ok": True, "state": self.state}).encode()
         if path == "/console":
@@ -150,7 +153,7 @@ class PlayerTest(unittest.TestCase):
         since = wt.reset(api)
         self.assertEqual([(m, p, d) for m, p, d in api.calls],
                          [("POST", "/emu/pause", {}), ("POST", "/emu/fastforward", {"on": 1}),
-                          ("POST", "/emu/reset", {"type": "cold"}), ("GET", "/console", {"since": 0})])
+                          ("POST", "/emu/reset", {"type": "cold", "pause": 1, "seed": 1}), ("GET", "/console", {"since": 0})])
         self.assertEqual(since, len("OLD TITLE "))
         api.console += "NEW"
         pl = wt.Player(api, console_since=since)
@@ -158,6 +161,21 @@ class PlayerTest(unittest.TestCase):
         self.assertEqual(api.calls[-1], ("GET", "/console", {"since": since}))
         with self.assertRaises(wt.ExpectFailed):
             pl.play(wt.parse('caption c\nexpect console "TITLE"\n'))
+
+    def test_reset_leaves_the_emulator_paused(self):
+        api = FakeAgent()
+        wt.reset(api)
+        self.assertEqual(api.state, "paused")
+
+    def test_reset_fails_if_the_emulator_keeps_running(self):
+        class OldAgent(FakeAgent):          # a Hatari that ignores pause=1
+            def __call__(self, method, path, params=None):
+                if path == "/emu/reset":
+                    params = {"type": "cold"}
+                return super().__call__(method, path, params)
+        with self.assertRaises(RuntimeError) as c:
+            wt.reset(OldAgent())
+        self.assertIn("running", str(c.exception))
 
     def test_reset_raises_on_error(self):
         def api(m, p, params=None):

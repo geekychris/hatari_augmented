@@ -57,6 +57,7 @@ const char AgentApi_fileid[] = "Hatari agentapi.c";
 #include "stMemory.h"
 #include "str.h"
 #include "tos.h"
+#include "utils.h"
 #include "video.h"
 
 #define JSON "application/json"
@@ -853,9 +854,25 @@ static void h_reset(agent_req_t *req)
 	const char *type = AgentHttp_Param(req, "type");
 	bool cold = !(type && (strcmp(type, "warm") == 0 || strcmp(type, "soft") == 0));
 
-	if (InDebugStop)
-		ResumeRequested = true;
-	Main_UnPauseEmulation();
+	/* pause=1: no frame runs after the reset until the client asks for one */
+	if (param_bool(req, "pause", false))
+	{
+		if (InDebugStop)
+		{
+			reply_error(req, 409, "CPU is stopped in debugger");
+			return;
+		}
+		Main_PauseEmulation(true);
+	}
+	else
+	{
+		if (InDebugStop)
+			ResumeRequested = true;
+		Main_UnPauseEmulation();
+	}
+	/* seed=N: repeat the emulator's random jitter (IKBD delays, ...), normally seeded from the clock */
+	if (AgentHttp_Param(req, "seed"))
+		Hatari_srand(param_int(req, "seed", 0));
 	if (cold)
 		Reset_Cold();
 	else
@@ -2028,7 +2045,7 @@ static const route_t Routes[] = {
 	{ "POST", "/emu/pause",          h_pause,     "pause emulation" },
 	{ "POST", "/emu/resume",         h_resume,    "resume emulation (also leaves debugger stop)" },
 	{ "POST", "/emu/run",            h_run,       "run frames=N emulated frames, then pause (pause=0 keeps running)" },
-	{ "POST", "/emu/reset",          h_reset,     "reset, type=cold|warm" },
+	{ "POST", "/emu/reset",          h_reset,     "reset, type=cold|warm, pause=1, seed=N" },
 	{ "POST", "/emu/fastforward",    h_fastforward, "on=1|0 run as fast as possible" },
 	{ "POST", "/emu/quit",           h_quit,      "quit Hatari, code=exit code" },
 	{ "POST", "/config",             h_config,    "apply Hatari command line options, args=... (may reset)" },

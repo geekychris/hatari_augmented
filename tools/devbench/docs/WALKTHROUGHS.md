@@ -48,8 +48,14 @@ inputs and how to re-record. `scaffold` still writes a generic, "not yet recorde
 
 Line oriented, `#` starts a comment, errors name the line. Emulation is
 deterministic: `run N` runs exactly N frames and pauses. `play`, `replay` and `record` take `--reset`,
-which pauses, fast-forwards and cold-resets the emulator first, so a script starts from the same machine
-state each time (`expect console` then only sees what was printed after the reset).
+which pauses, fast-forwards and cold-resets the emulator first (`/emu/reset` with `pause=1&seed=1`: it needs
+a Hatari built from this repository). No frame runs until the script asks, so host speed does not decide how
+far the boot has got, and `expect console` only sees what was printed after the reset.
+
+This does not make runs pixel-identical. Recording all 38 games twice on one host, title shots matched, and
+10 of the 114 shots, all taken after the first key press, differed (ace_pilot, canyon_rescue, emberkeep,
+miner_meteor, planet_chomp, rotoball, void_trader, warden_keep). The cause is not established; the `expect`
+lines passed both times. Do not write `expect` lines that need exact pixels or an exact in-game position.
 
 ```
 caption <text>            shown while this part plays

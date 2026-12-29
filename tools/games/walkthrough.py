@@ -30,8 +30,9 @@ A walkthrough is a directory ``walkthroughs/<game id>/`` with ``WALKTHROUGH.md``
     expect screen_differs <shot> <shot>   two earlier shots are not identical
     expect mem <addr> <1|2|4> <==|!=|<|>> <value>
 
-``--reset`` (play, replay, record) cold-resets the paused emulator first, so that a run starts
-from the same machine state every time.
+``--reset`` (play, replay, record) cold-resets the emulator, leaves it paused (no frame runs until
+the script asks) and reseeds its random jitter, so that where a run starts does not depend on
+how fast the host is.  In-game screenshots can still differ slightly between runs.
 
 Only the standard library; PNG shots are decoded with zlib for the screen checks.
 Emulator runs belong in a subprocess with a timeout (``replay_subprocess``): a wedged
@@ -57,8 +58,7 @@ ROOT = os.path.join(HERE, "walkthroughs")
 SAMPLES = os.path.join(HERE, "samples")      # sample projects (not games: not in games.ids)
 MAX_FRAMES = 200000
 SAMPLE_EMULATOR = "the deterministic fake agent (tools/devbench/testkit.py) running dbtest"
-GAME_EMULATOR = ("Hatari built from this repository, EmuTOS 1.4, "
-                 "geekychris/atari_st_games at 281551e98e81")
+GAME_EMULATOR = "Hatari built from this repository, EmuTOS 1.4, geekychris/atari_st_games"
 
 
 class ParseError(ValueError):
@@ -408,7 +408,11 @@ def reset(api):
     pl = Player(api)
     pl.call("POST", "/emu/pause")
     pl.call("POST", "/emu/fastforward", {"on": 1})
-    pl.call("POST", "/emu/reset", {"type": "cold"})
+    st = json.loads(pl.call("POST", "/emu/reset", {"type": "cold", "pause": 1, "seed": 1}))
+    if st.get("state") != "paused":
+        # a free-running emulator would make the run depend on how fast this host is
+        raise RuntimeError("the emulator is %s after the reset: this Hatari ignores /emu/reset pause=1"
+                           % st.get("state"))
     return json.loads(pl.call("GET", "/console", {"since": 0})).get("next", 0)
 
 
@@ -630,6 +634,18 @@ def make_gif(shots_dir, out):
 
 
 # -- recording ------------------------------------------------------------------------------
+def game_emulator():
+    """The "Recorded on" text of a game: with the games checkout's commit, when git can tell."""
+    d = os.environ.get("ATARI_GAMES_DIR") or os.path.join(HERE, "..", "..", "..", "atari_st_games")
+    try:
+        r = subprocess.run(["git", "-C", d, "rev-parse", "--short=12", "HEAD"],
+                           capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        return GAME_EMULATOR
+    rev = r.stdout.strip()
+    return "%s at %s" % (GAME_EMULATOR, rev) if r.returncode == 0 and rev else GAME_EMULATOR
+
+
 def record(game_id, port, emulator=None, root=None, cold_reset=False):
     """Play the script on the agent at ``port`` (expects checked), save the shots under
     <dir>/screenshots and rewrite WALKTHROUGH.md from the script.  Returns the shot names in order."""
@@ -651,7 +667,7 @@ def record(game_id, port, emulator=None, root=None, cold_reset=False):
         text = recorded_markdown(game_id, steps, names, emulator or SAMPLE_EMULATOR)
     else:
         with open(os.path.join(src, "WALKTHROUGH.md"), encoding="utf-8") as f:
-            text = recorded_game_markdown(f.read(), game_id, steps, emulator or GAME_EMULATOR)
+            text = recorded_game_markdown(f.read(), game_id, steps, emulator or game_emulator())
     with open(os.path.join(d, "WALKTHROUGH.md"), "w", encoding="utf-8") as f:
         f.write(text)
     return names
