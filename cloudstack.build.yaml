@@ -1,22 +1,20 @@
 # Per-game walkthroughs: see tools/games/walkthroughs/COVERAGE.md (none runnable in CI; no Hatari/TOS/PRGs).
 # Jenkins pr-check for the Hatari fork (host side only).
 #
-# Run in CI: byte-compile every Python tool, then the stdlib unit tests
-# (tools/devbench, tools/games).  Nothing is written into the checkout or HOME.
+# Run in CI (ci/jenkins-verify.sh): byte-compile every Python tool, the stdlib
+# unit tests (tools/devbench, tools/games), then a headless Hatari build and its
+# CTest suites (tests/).  Nothing is written into the checkout or HOME.
 #
-# NOT run in CI: the C emulator core and its CTest suites (tests/).  They need
-# SDL2 and libpng development headers, which no verify-image capability pack
-# provides, and the cross toolchains are Docker based (no Docker in the pods).
-# Run them locally: cmake -S . -B build && cmake --build build && ctest --test-dir build
-# The GTK python-ui runtime and hatari_agent.py are only compile-checked.
+# SDL: the system SDL2/SDL3 if present, else a pinned, checksummed SDL2 source
+# build.  If that download fails, only the SDL-free CTest tests run and the log
+# says so; REQUIRE_EMULATOR=1 makes that a failure.  The fullscreen screen
+# tests skip without ImageMagick/libpng; REQUIRE_SCREEN=1 makes that a failure.
+#
+# NOT run in CI: anything needing Docker, the m68k cross toolchain, a TOS image
+# or a browser.  The GTK python-ui runtime is only compile-checked.
 stack: c-make
 commands:
-  verify: >-
-    python3 -c "import os;
-    [compile(open(os.path.join(r, f), 'rb').read(), os.path.join(r, f), 'exec')
-    for d in ('tools', 'python-ui') for r, _, fs in os.walk(d) for f in fs if f.endswith('.py')]"
-    && python3 -m unittest discover -s tools/devbench -p "test_*.py"
-    && python3 -m unittest discover -s tools/games -p "test_*.py"
+  verify: sh ci/jenkins-verify.sh
 environment:
   env:
     TZ: UTC

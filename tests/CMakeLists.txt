@@ -2,6 +2,11 @@
 add_subdirectory(debugger)
 add_subdirectory(unit)
 
+# Everything below needs SDL or the emulator binary.
+if(HATARI_HOST_TESTS_ONLY)
+	return()
+endif()
+
 if(ENABLE_LIBRETRO AND HAVE_DLFCN_H)
 	add_subdirectory(retro)
 endif()

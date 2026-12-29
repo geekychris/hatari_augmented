@@ -130,6 +130,11 @@ endif(ENABLE_OSX_BUNDLE)
 # Check for libraries:
 # ####################
 
+# CI fallback for hosts without SDL: build only the tests that do not need it.
+option(HATARI_HOST_TESTS_ONLY "Build only the SDL-free host tests" OFF)
+
+if(NOT HATARI_HOST_TESTS_ONLY)
+
 if(NOT DEFINED ENABLE_SDL3 OR ENABLE_SDL3)
 	find_package(SDL3 QUIET)
 endif()
@@ -146,6 +151,8 @@ else()
 	endif(NOT SDL2_FOUND)
 	set(ENABLE_SDL3 0 CACHE BOOL "Use SDL3 instead of SDL2")
 endif()
+
+endif(NOT HATARI_HOST_TESTS_ONLY)
 
 find_package(Math)
 
@@ -427,6 +434,11 @@ endif()
 
 configure_file(${CMAKE_SOURCE_DIR}/cmake/config-cmake.h
 		${CMAKE_BINARY_DIR}/config.h)
+
+if(HATARI_HOST_TESTS_ONLY)
+	add_subdirectory(tests)
+	return()
+endif()
 
 add_subdirectory(src)
 add_subdirectory(doc)
