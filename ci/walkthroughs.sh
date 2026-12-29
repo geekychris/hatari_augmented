@@ -28,6 +28,8 @@ fetch() {	# url dest sha256
 [ -x "$build/src/hatari" ] || die "no Hatari at $build/src/hatari"
 grep -q '^#define HAVE_LIBPNG' "$build/config.h" || die "Hatari was built without libpng: no PNG screenshots"
 ids=$(wc -w < "$src/tools/games/walkthroughs/games.ids")
+# an empty shard runs no test, which newer Pythons report as a failure
+[ "$shards" -le "$ids" ] || shards=$ids
 
 pids=
 cleanup() {

@@ -8,7 +8,7 @@ expect screen_not_blank
 expect console "URANUS STATE TITLE"
 caption Fire starts level 1: the lander hangs above the landing pads
 key space 25
-run 250
+run 40
 shot started
 expect console "URANUS STATE PLAYING"
 caption Rotate and give short bursts of thrust on the way down

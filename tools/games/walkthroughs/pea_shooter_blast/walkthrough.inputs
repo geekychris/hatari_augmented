@@ -13,6 +13,7 @@ shot started
 expect console "PEASHOOT STATE PLAYING"
 caption Drive right, jump and shoot
 joy right 20
+joy up 8
 joy fire 8
 shot playing
 expect screen_not_blank
