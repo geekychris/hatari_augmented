@@ -47,6 +47,7 @@ import shlex
 import struct
 import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -57,6 +58,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, "walkthroughs")
 SAMPLES = os.path.join(HERE, "samples")      # sample projects (not games: not in games.ids)
 MAX_FRAMES = 200000
+EXIT_DEADLINE = 124                          # a replay child that reached its --deadline
+KILL_GRACE = 10                              # seconds after that before the parent kills it
 SAMPLE_EMULATOR = "the deterministic fake agent (tools/devbench/testkit.py) running dbtest"
 GAME_EMULATOR = "Hatari built from this repository, EmuTOS 1.4, geekychris/atari_st_games"
 
@@ -755,13 +758,30 @@ recorded on real Hatari, are in `tools/games/walkthroughs/`.
 
 # -- subprocess runs ------------------------------------------------------------------------
 def replay_subprocess(game_id, port=7777, timeout=300, extra=()):
-    """Replay in a child process with a timeout: (returncode, output).  -9 on timeout."""
-    cmd = [sys.executable, os.path.abspath(__file__), "replay", game_id, "--port", str(port)] + list(extra)
+    """Replay in a child process with a timeout: (returncode, output).  -9 on timeout.
+
+    The child ends itself at the deadline (--deadline), because some sandboxes do not let the
+    parent signal it.  Killing it, a little later, is only the backstop."""
+    cmd = [sys.executable, os.path.abspath(__file__), "replay", game_id, "--port", str(port),
+           "--deadline", str(timeout)] + list(extra)
     try:
-        p = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=timeout)
-        return p.returncode, p.stdout
+        p = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                           timeout=timeout + KILL_GRACE)
+        code, out = p.returncode, p.stdout
     except subprocess.TimeoutExpired as e:
-        return -9, "timed out after %ds\n%s" % (timeout, (e.stdout or b"").decode() if isinstance(e.stdout, bytes) else (e.stdout or ""))
+        code, out = EXIT_DEADLINE, e.stdout or ""
+        if isinstance(out, bytes):
+            out = out.decode(errors="replace")
+    if code == EXIT_DEADLINE:
+        return -9, "timed out after %ds\n%s" % (timeout, out)
+    return code, out
+
+
+def end_at_deadline(seconds):
+    """Exit this process with EXIT_DEADLINE after ``seconds``, even if it is blocked on I/O."""
+    t = threading.Timer(seconds, os._exit, (EXIT_DEADLINE,))
+    t.daemon = True
+    t.start()
 
 
 def main(argv=None):
@@ -775,6 +795,7 @@ def main(argv=None):
         p.add_argument("--shots")
         p.add_argument("--gif")
         p.add_argument("--reset", action="store_true", help="cold-reset the emulator first")
+        p.add_argument("--deadline", type=float, help="exit %d after this many seconds" % EXIT_DEADLINE)
     sc = sub.add_parser("scaffold")
     sc.add_argument("--ini", default=os.path.join(os.environ.get("ATARI_GAMES_DIR", os.path.join(HERE, "..", "..", "..", "atari_st_games")), "games.ini"))
     sc.add_argument("--force", action="store_true")
@@ -807,6 +828,8 @@ def main(argv=None):
             print("FAILED: %s" % e, file=sys.stderr)
             return 1
         return 0
+    if a.deadline:
+        end_at_deadline(a.deadline)
     try:
         d, steps = load(a.game)
     except (FileNotFoundError, ParseError) as e:
