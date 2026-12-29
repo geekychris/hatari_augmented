@@ -1,22 +1,21 @@
-# Warden Keep: scripted from the documented controls (see WALKTHROUGH.md, Status)
-caption Warden Keep: the game boots to its title screen
-run 200
+# Warden Keep: replayed by tools/games/test_walkthrough_replay.py (walkthrough.py replay --reset)
+caption The title screen with the keys
+run 500
+run 500
+run 500
 shot title
-expect running
 expect screen_not_blank
-caption Start the game (space)
-key space
-run 120
+expect console "WARDEN I state=TITLE"
+caption Space begins in the isometric keep
+key space 25
+run 250
 shot started
-caption Move with the joystick: left, right
-joy left 25
-run 10
-joy right 25
-run 10
-caption Fire
-joy fire 8
-run 60
+expect console "WARDEN I state=PLAYING"
+caption Step from tile to tile towards the jewels
+joy right 30
+joy up 30
+joy right 30
 shot playing
 expect screen_not_blank
-expect screen_differs title playing
+expect screen_differs started playing
 expect running

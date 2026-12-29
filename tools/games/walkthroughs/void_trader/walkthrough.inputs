@@ -1,24 +1,23 @@
-# Void Trader: scripted from the documented controls (see WALKTHROUGH.md, Status)
-caption Void Trader: the game boots to its title screen
-run 200
+# Void Trader: replayed by tools/games/test_walkthrough_replay.py (walkthrough.py replay --reset)
+caption The title screen: trade, fight and earn 5000 credits
+run 500
+run 500
+run 500
 shot title
-expect running
 expect screen_not_blank
-caption Start the game (space)
-key space
-run 120
+expect console "VTRADER STATE TITLE"
+caption Space launches into open space
+key space 25
+run 250
 shot started
-caption Move with the joystick: left, right, up
-joy left 25
-run 10
-joy right 25
-run 10
-joy up 25
-run 10
-caption Fire
-joy fire 8
-run 60
+expect console "VTRADER STATE FLIGHT"
+caption Thrust, pitch and fire on the pirates
+key r 30
+key a 20
+key space 20
+key w 15
+run 40
 shot playing
 expect screen_not_blank
-expect screen_differs title playing
+expect screen_differs started playing
 expect running

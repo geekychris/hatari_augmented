@@ -1,24 +1,22 @@
-# Tank Duel: scripted from the documented controls (see WALKTHROUGH.md, Status)
-caption Tank Duel: the game boots to its title screen
-run 200
+# Tank Duel: replayed by tools/games/test_walkthrough_replay.py (walkthrough.py replay --reset)
+caption The title screen
+run 500
+run 500
+run 500
 shot title
-expect running
 expect screen_not_blank
-caption Start the game (space)
-key space
-run 120
+expect console "STATE TITLE"
+caption Fire starts round 1 against two enemy tanks
+key space 25
+run 250
 shot started
-caption Move with the joystick: left, right, up
-joy left 25
-run 10
-joy right 25
-run 10
-joy up 25
-run 10
-caption Fire
-joy fire 8
-run 60
+expect console "STATE FIGHT"
+caption Drive, turn and fire
+joy up 40
+joy left 15
+joy fire 10
+run 20
 shot playing
 expect screen_not_blank
-expect screen_differs title playing
+expect screen_differs started playing
 expect running

@@ -17,32 +17,32 @@ Machine: **st**, program `NOVA.PRG` (game id `nova_defense` in `atari_st_games/g
 The captions of [`walkthrough.inputs`](walkthrough.inputs), in order. In the DevBench arcade press
 **Watch walkthrough** on this game to see them played; they appear in the caption bar.
 
-1. Nova Defense: the game boots to its title screen
-2. Start the game (space)
-3. Move with the joystick: left, right
-4. Fire
+1. The title screen: know your enemy
+2. Space starts wave 1: the swarm forms above the three bunkers
+3. Slide along the bottom and shoot at the swarm
 
 ## Screenshots
 
-None are checked in yet: they are produced by playing the script with the emulator,
+**title**: The title screen: know your enemy
 
-```sh
-python3 tools/games/walkthrough.py play nova_defense --shots tools/games/walkthroughs/nova_defense/screenshots
-```
+![title](screenshots/title.png)
 
-(`title`, `started`, `playing`; add `--gif out.gif` with Pillow installed for an animation).
+**started**: Space starts wave 1: the swarm forms above the three bunkers
+
+![started](screenshots/started.png)
+
+**playing**: Slide along the bottom and shoot at the swarm
+
+![playing](screenshots/playing.png)
 
 ## Replay
 
 ```sh
-python3 tools/games/walkthrough.py replay nova_defense        # asserts the `expect` lines
-python3 -m unittest tools.games.test_walkthrough_replay  # all games; skips without Hatari/TOS/PRG
+python3 tools/games/walkthrough.py replay nova_defense --reset      # on a running emulator with this game
+python3 tools/games/test_walkthrough_replay.py WalkthroughReplay.test_nova_defense   # starts Hatari itself
 ```
 
 ## Status
 
-**Scripted, not yet recorded.** The input script was generated from the controls documented in
-`games.ini` and has not been checked against a running emulator in this repository's CI (which has no
-emulator, TOS image or built games). Treat the `expect` lines as the first thing to confirm; replace the
-generic script with one that actually plays the game's first level, then run `replay` and commit the
-screenshots.
+**Recorded on: Hatari built from this repository, EmuTOS 1.4, geekychris/atari_st_games at 281551e98e81.** `replay` checks the `expect` lines of the script (the game's own console
+output and the screen); it does not compare the screenshots pixel by pixel.
