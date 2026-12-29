@@ -92,6 +92,45 @@ python3 tools/games/launcher.py          # pick a game (reads ../atari_st_games/
 <td align="center"><img src="https://raw.githubusercontent.com/geekychris/atari_st_games/main/planet_chomp/docs/play.png" width="200" alt="Planet Chomp (Falcon, 68060)"><br>Planet Chomp (Falcon, 68060)</td>
 </tr></table>
 
+## Tests
+
+Jenkins `pr-check` runs [ci/jenkins-verify.sh](ci/jenkins-verify.sh). Run the
+same checks locally with either of:
+
+```sh
+cws build run              # reads cloudstack.build.yaml
+sh ci/jenkins-verify.sh
+```
+
+Needed: CMake, a C compiler, make, Python 3, and either SDL2/SDL3 development
+files or network access (the script then builds a pinned, checksummed SDL2 in a
+temporary directory). Nothing is written into the checkout.
+
+It byte-compiles the Python tools, runs the `tools/devbench` and `tools/games`
+unit tests, then builds Hatari and runs the CTest suites headless (no window,
+no TOS image). The log names everything it skips, with the reason:
+
+* the two `screen-fullscreen-*` tests without ImageMagick/GraphicsMagick and libpng
+* `retro` without `libretro.h`
+* the DevBench UI tests (Playwright, Chromium) and `examples/interact/tests`
+  (TOS/EmuTOS image, m68k cross compiler)
+* Python tests whose own prerequisites are missing
+* every emulator CTest suite, if there is no SDL and it cannot be downloaded
+  (only the SDL-free unit and debugger tests run then)
+
+| Variable | Effect |
+|---|---|
+| `REQUIRE_EMULATOR=1` | fail instead of skipping the emulator suites |
+| `REQUIRE_SCREEN=1` | fail instead of skipping the fullscreen screen tests |
+| `JOBS=n` | parallel build/test jobs (default: CPU count, at most 4) |
+| `SDL2_URL=url` | fetch the pinned SDL2 tarball from a mirror |
+
+With SDL development files installed, the C tests alone are:
+
+```sh
+cmake -S . -B build && cmake --build build -j && ctest --test-dir build --output-on-failure
+```
+
 ## ROMs
 
 Only the free [EmuTOS](https://emutos.sourceforge.io/) images are fetched.
