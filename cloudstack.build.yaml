@@ -1,4 +1,3 @@
-# Per-game walkthroughs: see tools/games/walkthroughs/COVERAGE.md (none runnable in CI; no Hatari/TOS/PRGs).
 # Jenkins pr-check for the Hatari fork (host side only).
 #
 # Run in CI (ci/jenkins-verify.sh): byte-compile every Python tool, the stdlib
@@ -10,8 +9,13 @@
 # says so; REQUIRE_EMULATOR=1 makes that a failure.  The fullscreen screen
 # tests skip without ImageMagick/libpng; REQUIRE_SCREEN=1 makes that a failure.
 #
-# NOT run in CI: anything needing Docker, the m68k cross toolchain, a TOS image
-# or a browser.  The GTK python-ui runtime is only compile-checked.
+# Then every game walkthrough is replayed on that Hatari (ci/walkthroughs.sh):
+# the m68k toolchain, EmuTOS, libpng and the games repository are fetched, pinned
+# and checksummed; a failed download fails the run (WALKTHROUGHS=0 leaves the
+# replays out, for offline use).  See tools/games/walkthroughs/COVERAGE.md.
+#
+# NOT run in CI: anything needing Docker or a browser, and examples/interact/tests.
+# The GTK python-ui runtime is only compile-checked.
 stack: c-make
 commands:
   verify: sh ci/jenkins-verify.sh
