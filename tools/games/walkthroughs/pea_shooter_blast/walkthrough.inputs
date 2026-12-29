@@ -1,24 +1,21 @@
-# Pea Shooter Blast: scripted from the documented controls (see WALKTHROUGH.md, Status)
-caption Pea Shooter Blast: the game boots to its title screen
-run 200
+# Pea Shooter Blast: replayed by tools/games/test_walkthrough_replay.py (walkthrough.py replay --reset)
+caption The title screen with the controls
+run 500
+run 500
+run 500
 shot title
-expect running
 expect screen_not_blank
-caption Start the game (space)
-key space
-run 120
+expect console "PEASHOOT STATE TITLE"
+caption Fire starts level 1
+key space 25
+run 290
 shot started
-caption Move with the joystick: left, right, up
-joy left 25
-run 10
-joy right 25
-run 10
-joy up 25
-run 10
-caption Fire
+expect console "PEASHOOT STATE PLAYING"
+caption Drive right, jump and shoot
+joy right 20
+joy up 8
 joy fire 8
-run 60
 shot playing
 expect screen_not_blank
-expect screen_differs title playing
+expect screen_differs started playing
 expect running

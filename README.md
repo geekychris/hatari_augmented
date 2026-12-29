@@ -106,9 +106,19 @@ Needed: CMake, a C compiler, make, Python 3, and either SDL2/SDL3 development
 files or network access (the script then builds a pinned, checksummed SDL2 in a
 temporary directory). Nothing is written into the checkout.
 
+It also replays every game's walkthrough on the Hatari it built
+([ci/walkthroughs.sh](ci/walkthroughs.sh)). That needs Linux, git, curl, tar, xz
+and network access to github.com and sourceforge.net (EmuTOS, libpng and the
+games, all pinned and checksummed), and adds several minutes. The replays run on
+any host CPU: the game programs are checked in
+(`tools/games/walkthroughs/prebuilt.tar.xz`). On x86-64 the m68k cross toolchain
+is also fetched from tho-otto.de (it ships x86-64 binaries only), the games are
+rebuilt and a difference from the checked-in ones fails the run. A failed download
+fails the run. Offline, use `WALKTHROUGHS=0 sh ci/jenkins-verify.sh`.
+
 It byte-compiles the Python tools, runs the `tools/devbench` and `tools/games`
-unit tests, then builds Hatari and runs the CTest suites headless (no window,
-no TOS image). The log names everything it skips, with the reason:
+unit tests, then builds Hatari, runs the CTest suites headless (no window,
+no TOS image) and replays the walkthroughs. The log names everything it skips, with the reason:
 
 * the two `screen-fullscreen-*` tests without ImageMagick/GraphicsMagick and libpng
 * `retro` without `libretro.h`
@@ -116,7 +126,8 @@ no TOS image). The log names everything it skips, with the reason:
   (TOS/EmuTOS image, m68k cross compiler)
 * Python tests whose own prerequisites are missing
 * every emulator CTest suite, if there is no SDL and it cannot be downloaded
-  (only the SDL-free unit and debugger tests run then)
+  (only the SDL-free unit and debugger tests run then; `WALKTHROUGHS=0` only,
+  otherwise that is a failure)
 
 | Variable | Effect |
 |---|---|
@@ -124,6 +135,10 @@ no TOS image). The log names everything it skips, with the reason:
 | `REQUIRE_SCREEN=1` | fail instead of skipping the fullscreen screen tests |
 | `JOBS=n` | parallel build/test jobs (default: CPU count, at most 4) |
 | `SDL2_URL=url` | fetch the pinned SDL2 tarball from a mirror |
+| `WALKTHROUGHS=0` | leave the walkthrough replays out |
+| `LIBPNG_URL`, `CROSSMINT_URL`, `EMUTOS_URL`, `ATARI_GAMES_URL` | mirrors for the walkthrough inputs |
+| `ATARI_GAMES_REV=sha` | another games commit, x86-64 only (the walkthroughs and the checked-in binaries are of the pinned one) |
+| `WALKTHROUGH_PORT=n` | first agent port of the replay shards (default 7777) |
 
 With SDL development files installed, the C tests alone are:
 

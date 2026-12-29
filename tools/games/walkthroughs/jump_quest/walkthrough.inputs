@@ -1,22 +1,20 @@
-# Jump Quest: scripted from the documented controls (see WALKTHROUGH.md, Status)
-caption Jump Quest: the game boots to its title screen
-run 200
+# Jump Quest: replayed by tools/games/test_walkthrough_replay.py (walkthrough.py replay --reset)
+caption The title screen: pick a player
+run 500
+run 500
+run 500
 shot title
-expect running
 expect screen_not_blank
-caption Start the game (space)
-key space
-run 120
+expect console "JQUEST STATE TITLE"
+caption Fire starts level 1
+key space 25
+run 100
 shot started
-caption Move with the joystick: left, right
-joy left 25
-run 10
-joy right 25
-run 10
-caption Fire
-joy fire 8
-run 60
+expect console "JQUEST STATE PLAYING"
+caption Run and jump
+joy left 20
+joy fire 12
 shot playing
 expect screen_not_blank
-expect screen_differs title playing
+expect screen_differs started playing
 expect running

@@ -1,24 +1,21 @@
-# Lunar Rider: scripted from the documented controls (see WALKTHROUGH.md, Status)
-caption Lunar Rider: the game boots to its title screen
-run 200
+# Lunar Rider: replayed by tools/games/test_walkthrough_replay.py (walkthrough.py replay --reset)
+caption The title screen with the buggy and controls
+run 500
+run 500
+run 500
 shot title
-expect running
 expect screen_not_blank
-caption Start the game (space)
-key space
-run 120
+expect console "LUNAR STATE TITLE"
+caption Space starts zone 01: the buggy drives over the craters
+key space 25
+run 180
 shot started
-caption Move with the joystick: left, right, up
-joy left 25
-run 10
-joy right 25
-run 10
-joy up 25
-run 10
-caption Fire
-joy fire 8
-run 60
+expect console "LUNAR STATE PLAYING"
+caption Jump a crater and shoot
+run 25
+key space 8
+joy fire 4
 shot playing
 expect screen_not_blank
-expect screen_differs title playing
+expect screen_differs started playing
 expect running

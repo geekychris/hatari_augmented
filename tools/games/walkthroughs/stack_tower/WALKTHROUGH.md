@@ -17,32 +17,32 @@ Machine: **falcon**, program `STACKTWR.PRG` (game id `stack_tower` in `atari_st_
 The captions of [`walkthrough.inputs`](walkthrough.inputs), in order. In the DevBench arcade press
 **Watch walkthrough** on this game to see them played; they appear in the caption bar.
 
-1. Stack Tower: the game boots to its title screen
-2. Start the game (space)
-3. Move with the joystick: left, right, up
-4. Fire
+1. The title screen with the mode and level menu
+2. Fire starts a marathon: the first block falls around the tower
+3. Turn the tower, rotate the block and drop it
 
 ## Screenshots
 
-None are checked in yet: they are produced by playing the script with the emulator,
+**title**: The title screen with the mode and level menu
 
-```sh
-python3 tools/games/walkthrough.py play stack_tower --shots tools/games/walkthroughs/stack_tower/screenshots
-```
+![title](screenshots/title.png)
 
-(`title`, `started`, `playing`; add `--gif out.gif` with Pillow installed for an animation).
+**started**: Fire starts a marathon: the first block falls around the tower
+
+![started](screenshots/started.png)
+
+**playing**: Turn the tower, rotate the block and drop it
+
+![playing](screenshots/playing.png)
 
 ## Replay
 
 ```sh
-python3 tools/games/walkthrough.py replay stack_tower        # asserts the `expect` lines
-python3 -m unittest tools.games.test_walkthrough_replay  # all games; skips without Hatari/TOS/PRG
+python3 tools/games/walkthrough.py replay stack_tower --reset      # on a running emulator with this game
+python3 tools/games/test_walkthrough_replay.py WalkthroughReplay.test_stack_tower   # starts Hatari itself
 ```
 
 ## Status
 
-**Scripted, not yet recorded.** The input script was generated from the controls documented in
-`games.ini` and has not been checked against a running emulator in this repository's CI (which has no
-emulator, TOS image or built games). Treat the `expect` lines as the first thing to confirm; replace the
-generic script with one that actually plays the game's first level, then run `replay` and commit the
-screenshots.
+**Recorded on: Hatari built from this repository, EmuTOS 1.4, geekychris/atari_st_games at 281551e98e81.** `replay` checks the `expect` lines of the script (the game's own console
+output and the screen); it does not compare the screenshots pixel by pixel.

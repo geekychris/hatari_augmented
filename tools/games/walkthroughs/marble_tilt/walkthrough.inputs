@@ -1,22 +1,21 @@
-# Marble Tilt: scripted from the documented controls (see WALKTHROUGH.md, Status)
-caption Marble Tilt: the game boots to its title screen
-run 200
+# Marble Tilt: replayed by tools/games/test_walkthrough_replay.py (walkthrough.py replay --reset)
+caption The title screen with the first board
+run 500
+run 500
+run 500
 shot title
-expect running
 expect screen_not_blank
-caption Start the game (space)
-key space
-run 120
+expect console "STATE TITLE"
+caption Fire starts level 1, First Roll
+key space 25
+run 250
 shot started
-caption Move with the joystick: left, right
-joy left 25
-run 10
-joy right 25
-run 10
-caption Fire
-joy fire 8
-run 60
+expect console "STATE PLAY"
+caption Tilt the board to roll the marble
+joy right 30
+joy down 40
+joy left 20
 shot playing
 expect screen_not_blank
-expect screen_differs title playing
+expect screen_differs started playing
 expect running

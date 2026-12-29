@@ -59,7 +59,10 @@ class Game:
         self.program = sec["program"].upper()
         self.machine = sec["machine"].lower()
         tos = sec.get("tos") or DEFAULT_TOS["st" if self.machine == "st" else "other"]
-        self.tos = os.path.expanduser(tos if os.path.isabs(tos) else os.path.join(REPO, tos))
+        base_dir = REPO
+        if os.environ.get("AGENT_ROMS") and tos.startswith("roms/"):
+            base_dir, tos = os.environ["AGENT_ROMS"], tos[len("roms/"):]
+        self.tos = os.path.expanduser(tos if os.path.isabs(tos) else os.path.join(base_dir, tos))
         self.options = shlex.split(sec.get("options", ""))
         shot = sec.get("screenshot", "")
         self.screenshot = os.path.join(self.dir, shot) if shot else ""

@@ -75,7 +75,7 @@ confirmation.
 | `POST /emu/pause` | | Pause emulation. |
 | `POST /emu/resume` | | Resume emulation. Also leaves a debugger stop. |
 | `POST /emu/run` | `frames=N` (1), `pause=1` | Run exactly N emulated frames, then pause (`pause=0` keeps running). Works from paused, running or stopped. Replies when done. Use this for deterministic, frame-stepped interaction. |
-| `POST /emu/reset` | `type=cold\|warm` | Reset (default cold). |
+| `POST /emu/reset` | `type=cold\|warm`, `pause=0`, `seed` | Reset (default cold) and run on; `pause=1` leaves the emulator paused at the reset (409 if stopped in the debugger). `seed=N` reseeds the random jitter Hatari normally seeds from the clock. |
 | `POST /emu/fastforward` | `on=1\|0` | Run as fast as possible. Handy while booting or waiting for long operations. |
 | `POST /emu/quit` | `code=N` | Quit Hatari with the given exit code. |
 | `POST /config` | `args=...` | Apply Hatari command line options, e.g. `args=--machine falcon --memsize 4096`. Resets the emulation when the options need it. Escape spaces inside values with a backslash. Response includes Hatari's parser output. |

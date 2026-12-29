@@ -15,10 +15,12 @@ A walkthrough is a directory ``walkthroughs/<game id>/`` with ``WALKTHROUGH.md``
 
     caption <text>              shown while this part plays (DevBench "Watch walkthrough")
     run <frames>                emulate exactly that many frames (deterministic), then pause
-    key <name> [frames]         press and release (default 2 frames); names as in agent-api.md
+    key <name> [frames]         held for exactly N frames (default 2), released, 1 more frame run;
+                                leaves the emulator paused.  names as in agent-api.md
     keydown <name> / keyup <name>
     type <text>                 ASCII text
-    joy <dirs> [frames]         up,down,left,right,fire,none; held for N frames (default 10)
+    joy <dirs> [frames]         up,down,left,right,fire,none; held for N frames (default 10),
+                                released, 1 more frame run; leaves the emulator paused
     mouse <x> <y>               absolute;  ``mouse rel <dx> <dy>`` relative
     click [left|right] [<x> <y>]
     shot <name>                 take a screenshot (kept in memory; saved with --shots)
@@ -27,6 +29,10 @@ A walkthrough is a directory ``walkthroughs/<game id>/`` with ``WALKTHROUGH.md``
     expect screen_not_blank     the current screen has more than one colour
     expect screen_differs <shot> <shot>   two earlier shots are not identical
     expect mem <addr> <1|2|4> <==|!=|<|>> <value>
+
+``--reset`` (play, replay, record) cold-resets the emulator, leaves it paused (no frame runs until
+the script asks) and reseeds its random jitter, so that where a run starts does not depend on
+how fast the host is.  In-game screenshots can still differ slightly between runs.
 
 Only the standard library; PNG shots are decoded with zlib for the screen checks.
 Emulator runs belong in a subprocess with a timeout (``replay_subprocess``): a wedged
@@ -41,6 +47,7 @@ import shlex
 import struct
 import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -51,6 +58,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, "walkthroughs")
 SAMPLES = os.path.join(HERE, "samples")      # sample projects (not games: not in games.ids)
 MAX_FRAMES = 200000
+EXIT_DEADLINE = 124                          # a replay child that reached its --deadline
+KILL_GRACE = 10                              # seconds after that before the parent kills it
+SAMPLE_EMULATOR = "the deterministic fake agent (tools/devbench/testkit.py) running dbtest"
+GAME_EMULATOR = "Hatari built from this repository, EmuTOS 1.4, geekychris/atari_st_games"
 
 
 class ParseError(ValueError):
@@ -281,10 +292,11 @@ class HttpApi:
 
 
 class Player:
-    def __init__(self, api, shots_dir=None, on_event=None, stop=None, check_expects=True):
+    def __init__(self, api, shots_dir=None, on_event=None, stop=None, check_expects=True, console_since=0):
         self.api, self.shots_dir, self.on_event = api, shots_dir, on_event or (lambda *a: None)
         self.stop = stop or (lambda: False)
         self.check_expects = check_expects
+        self.console_since = console_since      # `expect console` ignores what was printed before
         self.shots = {}
         self.log = []
 
@@ -297,6 +309,18 @@ class Player:
                 msg = body[:80]
             raise RuntimeError("agent %s %s -> %d %s" % (method, path, status, msg))
         return body
+
+    def run(self, frames):
+        self.call("POST", "/emu/run", {"frames": frames, "pause": 1})
+
+    def hold(self, path, press, release, frames):
+        """Input held for exactly `frames` emulated frames (works on a paused emulator)."""
+        self.call("POST", path, press)
+        try:
+            self.run(frames)
+        finally:
+            self.call("POST", path, release)
+        self.run(1)                             # let the program see the release
 
     def play(self, steps):
         captions = [s for s in steps if s.op == "caption"]
@@ -319,15 +343,17 @@ class Player:
         if s.op == "caption":
             return
         if s.op == "run":
-            self.call("POST", "/emu/run", {"frames": k["frames"], "pause": 1})
+            self.run(k["frames"])
         elif s.op == "key":
-            self.call("POST", "/input/key", {"key": k["key"], "action": "press", "frames": k["frames"]})
+            self.hold("/input/key", {"key": k["key"], "action": "down"},
+                      {"key": k["key"], "action": "up"}, k["frames"])
         elif s.op in ("keydown", "keyup"):
             self.call("POST", "/input/key", {"key": k["key"], "action": s.op[3:]})
         elif s.op == "type":
             self.call("POST", "/input/type", {"text": k["text"]})
         elif s.op == "joy":
-            self.call("POST", "/input/joystick", {"port": 1, "dirs": k["dirs"], "frames": k["frames"]})
+            self.hold("/input/joystick", {"port": 1, "dirs": k["dirs"], "frames": 0},
+                      {"port": 1, "dirs": "none", "frames": 0}, k["frames"])
         elif s.op == "mouse":
             self.call("POST", "/input/mouse", {a: k[a] for a in ("x", "y", "dx", "dy") if a in k})
         elif s.op == "click":
@@ -355,7 +381,7 @@ class Player:
             if st.get("state") == "stopped":
                 self.fail(s, "the CPU is stopped in the debugger")
         elif kind == "console":
-            text = json.loads(self.call("GET", "/console", {"since": 0})).get("text", "")
+            text = json.loads(self.call("GET", "/console", {"since": self.console_since})).get("text", "")
             if k["text"] not in text:
                 self.fail(s, "console does not contain %r" % k["text"])
         elif kind == "screen_not_blank":
@@ -377,6 +403,20 @@ class Player:
             ok = {"==": v == k["value"], "!=": v != k["value"], "<": v < k["value"], ">": v > k["value"]}[k["cmp"]]
             if not ok:
                 self.fail(s, "mem[$%x].%d = $%x, expected %s $%x" % (k["addr"], k["size"], v, k["cmp"], k["value"]))
+
+
+def reset(api):
+    """Cold-reset the emulator, paused and fast-forwarding, for a reproducible run.  Returns the
+    console offset to pass as Player(console_since=...)."""
+    pl = Player(api)
+    pl.call("POST", "/emu/pause")
+    pl.call("POST", "/emu/fastforward", {"on": 1})
+    st = json.loads(pl.call("POST", "/emu/reset", {"type": "cold", "pause": 1, "seed": 1}))
+    if st.get("state") != "paused":
+        # a free-running emulator would make the run depend on how fast this host is
+        raise RuntimeError("the emulator is %s after the reset: this Hatari ignores /emu/reset pause=1"
+                           % st.get("state"))
+    return json.loads(pl.call("GET", "/console", {"since": 0})).get("next", 0)
 
 
 # -- files ---------------------------------------------------------------------------
@@ -533,7 +573,7 @@ def scaffold(ini, root=ROOT, force=False):
         d = os.path.join(root, g["id"])
         os.makedirs(os.path.join(d, "screenshots"), exist_ok=True)
         keep = os.path.join(d, "screenshots", ".gitkeep")
-        if not os.path.exists(keep):
+        if not os.listdir(os.path.join(d, "screenshots")):
             open(keep, "w").close()
         inp = os.path.join(d, "walkthrough.inputs")
         if force or not os.path.exists(inp):
@@ -562,7 +602,7 @@ def write_index(root=ROOT, games=None):
                 titles[gid] = m.group(1) if m else gid
             except OSError:
                 pass
-    rows = []
+    rows, recorded = [], 0
     for gid in ids:
         d = os.path.join(root, gid)
         shots = [f for f in os.listdir(os.path.join(d, "screenshots")) if f.endswith((".png", ".gif"))] \
@@ -571,11 +611,14 @@ def write_index(root=ROOT, games=None):
             steps = parse(open(os.path.join(d, "walkthrough.inputs"), encoding="utf-8").read())
         except (OSError, ParseError):
             steps = []
+        recorded += bool(shots)
         rows.append("| [%s](%s/WALKTHROUGH.md) | `%s` | %d | %s |" % (titles.get(gid, gid), gid, gid, len(captions(steps)),
                                                                     "%d screenshot(s)" % len(shots) if shots else "not recorded"))
     with open(os.path.join(root, "INDEX.md"), "w") as f:
         f.write("# Game walkthroughs\n\nGenerated by `tools/games/walkthrough.py index`; see "
-                "[WALKTHROUGHS.md](../../devbench/docs/WALKTHROUGHS.md).\n\nThe one recorded walkthrough is the sample `../samples/dbtest/` (fake agent, not a game); no game is recorded yet, see [COVERAGE.md](COVERAGE.md) (RETROKIT-26).\n\n| Game | id | captions | recorded |\n|---|---|---|---|\n"
+                "[WALKTHROUGHS.md](../../devbench/docs/WALKTHROUGHS.md).\n\n%d of %d games recorded, see [COVERAGE.md](COVERAGE.md). "
+                "The sample `../samples/dbtest/` (fake agent) is not a game.\n\n"
+                "| Game | id | captions | recorded |\n|---|---|---|---|\n" % (recorded, len(ids))
                 + "\n".join(rows) + "\n")
 
 
@@ -594,33 +637,89 @@ def make_gif(shots_dir, out):
 
 
 # -- recording ------------------------------------------------------------------------------
-def record(game_id, port, emulator, root=None):
+def game_emulator():
+    """The "Recorded on" text of a game: with the games checkout's commit, when git can tell."""
+    d = os.environ.get("ATARI_GAMES_DIR") or os.path.join(HERE, "..", "..", "..", "atari_st_games")
+    try:
+        r = subprocess.run(["git", "-C", d, "rev-parse", "--short=12", "HEAD"],
+                           capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        return GAME_EMULATOR
+    rev = r.stdout.strip()
+    return "%s at %s" % (GAME_EMULATOR, rev) if r.returncode == 0 and rev else GAME_EMULATOR
+
+
+def record(game_id, port, emulator=None, root=None, cold_reset=False):
     """Play the script on the agent at ``port`` (expects checked), save the shots under
     <dir>/screenshots and rewrite WALKTHROUGH.md from the script.  Returns the shot names in order."""
-    d, steps = load(game_id)
+    src, steps = load(game_id)
+    d = src
     if root:
         d = os.path.join(root, game_id)
         os.makedirs(d, exist_ok=True)
+    sample = os.path.dirname(src) == SAMPLES
+    api = HttpApi(port)
+    since = reset(api) if cold_reset else 0
     shots = os.path.join(d, "screenshots")
     for f in (os.listdir(shots) if os.path.isdir(shots) else []):
-        if f.endswith((".png", ".gif")):
+        if f.endswith((".png", ".gif")) or f == ".gitkeep":
             os.unlink(os.path.join(shots, f))
-    Player(HttpApi(port), shots_dir=shots).play(steps)
+    Player(api, shots_dir=shots, console_since=since).play(steps)
     names = [s.kw["name"] for s in steps if s.op == "shot"]
+    if sample:
+        text = recorded_markdown(game_id, steps, names, emulator or SAMPLE_EMULATOR)
+    else:
+        with open(os.path.join(src, "WALKTHROUGH.md"), encoding="utf-8") as f:
+            text = recorded_game_markdown(f.read(), game_id, steps, emulator or game_emulator())
     with open(os.path.join(d, "WALKTHROUGH.md"), "w", encoding="utf-8") as f:
-        f.write(recorded_markdown(game_id, steps, names, emulator))
+        f.write(text)
     return names
 
 
-def recorded_markdown(gid, steps, names, emulator):
-    walk, shot_i, lines = [], 0, []
-    cur = None
+def _captions_and_shots(steps):
+    walk, images, cur = [], [], ""
     for s in steps:
         if s.op == "caption":
             cur = s.kw["text"]
             walk.append("%d. %s" % (len(walk) + 1, cur))
         elif s.op == "shot":
-            lines.append("**%s**: %s\n\n![%s](screenshots/%s.png)\n" % (s.kw["name"], cur or "", s.kw["name"], s.kw["name"]))
+            images.append("**%s**: %s\n\n![%s](screenshots/%s.png)\n" % (s.kw["name"], cur, s.kw["name"], s.kw["name"]))
+    return "\n".join(walk), "\n".join(images)
+
+
+def recorded_game_markdown(old, gid, steps, emulator):
+    """A game's page after recording: the title, Overview and Controls of ``old`` are kept."""
+    head = old.split("## Walkthrough", 1)[0].rstrip()
+    walk, shots = _captions_and_shots(steps)
+    return """{head}
+
+## Walkthrough
+
+The captions of [`walkthrough.inputs`](walkthrough.inputs), in order. In the DevBench arcade press
+**Watch walkthrough** on this game to see them played; they appear in the caption bar.
+
+{walk}
+
+## Screenshots
+
+{shots}
+## Replay
+
+```sh
+python3 tools/games/walkthrough.py replay {gid} --reset      # on a running emulator with this game
+python3 tools/games/test_walkthrough_replay.py WalkthroughReplay.test_{gid}   # starts Hatari itself
+```
+
+## Status
+
+**Recorded on: {emu}.** `replay` checks the `expect` lines of the script (the game's own console
+output and the screen); it does not compare the screenshots pixel by pixel.
+""".format(head=head, walk=walk, shots=shots, gid=gid, emu=emulator)
+
+
+def recorded_markdown(gid, steps, names, emulator):
+    """The page of a bundled sample."""
+    walk, shots = _captions_and_shots(steps)
     return """# {gid}: walkthrough
 
 ## Overview
@@ -652,21 +751,37 @@ python3 tools/games/test_walkthrough_sample.py    # replay in a subprocess, plus
 ## Status
 
 **Recorded on: {emu}.** The screenshots are rendered by that fake from machine state (background = palette
-register 0, bar = loop counter), so they show the tooling, not real Atari video. The same script is also
-registered as a live test on real Hatari (`test_walkthrough_replay`), which is skipped where Hatari and TOS are
-missing and has not been run here. Per-game walkthroughs are out of scope for RETROKIT-14 (see RETROKIT-26).
-""".format(gid=gid, walk="\n".join(walk), shots="\n".join(lines), emu=emulator)
+register 0, bar = loop counter), so they show the tooling, not real Atari video. The per-game walkthroughs,
+recorded on real Hatari, are in `tools/games/walkthroughs/`.
+""".format(gid=gid, walk=walk, shots=shots, emu=emulator)
 
 
 # -- subprocess runs ------------------------------------------------------------------------
 def replay_subprocess(game_id, port=7777, timeout=300, extra=()):
-    """Replay in a child process with a timeout: (returncode, output).  -9 on timeout."""
-    cmd = [sys.executable, os.path.abspath(__file__), "replay", game_id, "--port", str(port)] + list(extra)
+    """Replay in a child process with a timeout: (returncode, output).  -9 on timeout.
+
+    The child ends itself at the deadline (--deadline), because some sandboxes do not let the
+    parent signal it.  Killing it, a little later, is only the backstop."""
+    cmd = [sys.executable, os.path.abspath(__file__), "replay", game_id, "--port", str(port),
+           "--deadline", str(timeout)] + list(extra)
     try:
-        p = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=timeout)
-        return p.returncode, p.stdout
+        p = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                           timeout=timeout + KILL_GRACE)
+        code, out = p.returncode, p.stdout
     except subprocess.TimeoutExpired as e:
-        return -9, "timed out after %ds\n%s" % (timeout, (e.stdout or b"").decode() if isinstance(e.stdout, bytes) else (e.stdout or ""))
+        code, out = EXIT_DEADLINE, e.stdout or ""
+        if isinstance(out, bytes):
+            out = out.decode(errors="replace")
+    if code == EXIT_DEADLINE:
+        return -9, "timed out after %ds\n%s" % (timeout, out)
+    return code, out
+
+
+def end_at_deadline(seconds):
+    """Exit this process with EXIT_DEADLINE after ``seconds``, even if it is blocked on I/O."""
+    t = threading.Timer(seconds, os._exit, (EXIT_DEADLINE,))
+    t.daemon = True
+    t.start()
 
 
 def main(argv=None):
@@ -679,6 +794,8 @@ def main(argv=None):
         p.add_argument("--port", type=int, default=int(os.environ.get("AGENT_PORT", "7777")))
         p.add_argument("--shots")
         p.add_argument("--gif")
+        p.add_argument("--reset", action="store_true", help="cold-reset the emulator first")
+        p.add_argument("--deadline", type=float, help="exit %d after this many seconds" % EXIT_DEADLINE)
     sc = sub.add_parser("scaffold")
     sc.add_argument("--ini", default=os.path.join(os.environ.get("ATARI_GAMES_DIR", os.path.join(HERE, "..", "..", "..", "atari_st_games")), "games.ini"))
     sc.add_argument("--force", action="store_true")
@@ -686,7 +803,8 @@ def main(argv=None):
     rc = sub.add_parser("record")
     rc.add_argument("game")
     rc.add_argument("--port", type=int, default=int(os.environ.get("AGENT_PORT", "7777")))
-    rc.add_argument("--emulator", default="the deterministic fake agent (tools/devbench/testkit.py) running dbtest")
+    rc.add_argument("--emulator", help="what it was recorded on, for WALKTHROUGH.md")
+    rc.add_argument("--reset", action="store_true", help="cold-reset the emulator first")
     a = ap.parse_args(argv)
     if a.cmd == "check":
         bad = 0
@@ -705,11 +823,13 @@ def main(argv=None):
         return 0
     if a.cmd == "record":
         try:
-            print("recorded:", " ".join(record(a.game, a.port, a.emulator)))
+            print("recorded:", " ".join(record(a.game, a.port, a.emulator, cold_reset=a.reset)))
         except (FileNotFoundError, ParseError, ExpectFailed, RuntimeError, OSError) as e:
             print("FAILED: %s" % e, file=sys.stderr)
             return 1
         return 0
+    if a.deadline:
+        end_at_deadline(a.deadline)
     try:
         d, steps = load(a.game)
     except (FileNotFoundError, ParseError) as e:
@@ -719,9 +839,11 @@ def main(argv=None):
     def ev(kind, i, n, info):
         if kind == "caption":
             print("[%d/%d] %s" % (info["n"], info["of"], info["text"]), flush=True)
-    pl = Player(HttpApi(a.port), shots_dir=a.shots, on_event=ev, check_expects=(a.cmd == "replay"))
+    api = HttpApi(a.port)
     try:
-        pl.play(steps)
+        since = reset(api) if a.reset else 0
+        Player(api, shots_dir=a.shots, on_event=ev, check_expects=(a.cmd == "replay"),
+               console_since=since).play(steps)
     except (ExpectFailed, RuntimeError, OSError) as e:
         print("FAILED: %s" % e, file=sys.stderr)
         return 1

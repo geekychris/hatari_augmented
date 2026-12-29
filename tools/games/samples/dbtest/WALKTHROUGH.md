@@ -42,6 +42,5 @@ python3 tools/games/test_walkthrough_sample.py    # replay in a subprocess, plus
 ## Status
 
 **Recorded on: the deterministic fake agent (tools/devbench/testkit.py) running dbtest.** The screenshots are rendered by that fake from machine state (background = palette
-register 0, bar = loop counter), so they show the tooling, not real Atari video. The same script is also
-registered as a live test on real Hatari (`test_walkthrough_replay`), which is skipped where Hatari and TOS are
-missing and has not been run here. Per-game walkthroughs are out of scope for RETROKIT-14 (see RETROKIT-26).
+register 0, bar = loop counter), so they show the tooling, not real Atari video. The per-game walkthroughs,
+recorded on real Hatari, are in `tools/games/walkthroughs/`.

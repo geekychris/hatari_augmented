@@ -6,6 +6,7 @@ import socket
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import launcher  # noqa: E402
@@ -49,6 +50,15 @@ class LauncherTest(unittest.TestCase):
         l = launcher.Launcher(path)
         self.assertTrue(l.find("a").tos.endswith("etos192uk.img"))
         self.assertTrue(l.find("b").tos.endswith("etos1024k.img"))
+        self.assertEqual(l.find("c").tos, "/x/tos.img")
+
+    def test_agent_roms_resolves_the_default_tos(self):
+        path, _ = self.make(
+            "[a]\ntitle=A\ndir=a\nprogram=a.prg\nmachine=st\n"
+            "[c]\ntitle=C\ndir=c\nprogram=c.prg\nmachine=st\ntos=/x/tos.img\n")
+        with mock.patch.dict(os.environ, AGENT_ROMS="/some/roms"):
+            l = launcher.Launcher(path)
+        self.assertEqual(l.find("a").tos, "/some/roms/emutos/emutos-192k-1.4/etos192uk.img")
         self.assertEqual(l.find("c").tos, "/x/tos.img")
 
     def test_missing_keys(self):

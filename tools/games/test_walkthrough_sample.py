@@ -11,6 +11,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -68,6 +69,19 @@ class SampleReplay(unittest.TestCase):
         self.addCleanup(srv.close)
         t0 = time.time()
         rc, out = wt.replay_subprocess("dbtest", srv.getsockname()[1], 3)
+        self.assertEqual(rc, -9)
+        self.assertIn("timed out", out)
+        self.assertLess(time.time() - t0, 20)
+
+    def test_timeout_without_permission_to_signal(self):
+        """Some sandboxes (AppArmor) refuse kill(): the child must still stop at the deadline."""
+        srv = socket.socket()
+        srv.bind(("127.0.0.1", 0))
+        srv.listen(5)
+        self.addCleanup(srv.close)
+        t0 = time.time()
+        with mock.patch("subprocess.Popen.send_signal", side_effect=PermissionError(13, "denied")):
+            rc, out = wt.replay_subprocess("dbtest", srv.getsockname()[1], 3)
         self.assertEqual(rc, -9)
         self.assertIn("timed out", out)
         self.assertLess(time.time() - t0, 20)
