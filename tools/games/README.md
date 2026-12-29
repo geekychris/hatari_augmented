@@ -50,5 +50,8 @@ Only needs the Python standard library (Tk 8.6, for PNG screenshots).
 
 `walkthrough.py` plays and checks the captioned input scripts in `walkthroughs/<game id>/`
 (see [../devbench/docs/WALKTHROUGHS.md](../devbench/docs/WALKTHROUGHS.md)): `check`, `play`, `replay`, `scaffold`, `index`.
-`record` and the bundled sample `samples/dbtest` (recorded on the fake agent, replayed in CI) are described in the
-same document; per-game recording is tracked in `walkthroughs/COVERAGE.md` (RETROKIT-26). The game walkthroughs are scripted from the documented controls and **not yet recorded** against the games.
+Every game is recorded on Hatari and replayed in Jenkins pr-check: `walkthroughs/COVERAGE.md` says how to
+replay and re-record one. `record` and the bundled sample `samples/dbtest` (recorded on the fake agent) are
+described in the same document.
+
+When `AGENT_ROMS` is set, the launcher looks for a relative `roms/...` TOS path under that directory.

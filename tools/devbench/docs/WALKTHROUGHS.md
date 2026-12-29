@@ -38,43 +38,26 @@ a failing `expect` (exit 1, names the line), an unresponsive server (killed, rc 
 as a sample (`sample: true`, not playable: there is no ST program to launch for it).
 The sample has no real-Hatari variant (no ST PRG exists for it); real-Hatari replay is `test_walkthrough_replay.WalkthroughReplay`, one test per game. Which games can be recorded where: `tools/games/walkthroughs/COVERAGE.md`.
 
-## Status: what is and is not recorded (games)
+## Status: the games
 
-**None of the 38 walkthroughs has been recorded against a running game yet.** The
-tooling was written where there was no Hatari binary, TOS image, cross toolchain or
-`atari_st_games` checkout, so the scripts were *generated from the controls documented
-in `games.ini`* (boot, start, move, fire) and every `WALKTHROUGH.md` says
-"Scripted, not yet recorded". No screenshots or GIFs are checked in, and the replay
-tests skip (with the reason) until the emulator and PRGs exist. What is verified: the
-format and player (against a fake agent API), the files' structure, the DevBench
-button and caption bar. What is not: that any script plays its game sensibly, or that
-its `expect` lines hold.
-
-To turn one into a real walkthrough: build and run the game, edit
-`walkthrough.inputs` until it plays something worth watching (the first level, a high
-score), play it with screenshots, replay it, commit:
-
-```sh
-python3 tools/games/walkthrough.py play uranus_lander --shots tools/games/walkthroughs/uranus_lander/screenshots [--gif walk.gif]
-python3 tools/games/walkthrough.py replay uranus_lander
-python3 tools/games/walkthrough.py index
-```
-
-Edit the "Status" section of its `WALKTHROUGH.md` when it is recorded; the structure test
-insists that a walkthrough without screenshots says it is not recorded.
+All 38 games are recorded on Hatari and replayed in Jenkins pr-check; see
+[`COVERAGE.md`](../../games/walkthroughs/COVERAGE.md) for what a replay does and does not check, the pinned
+inputs and how to re-record. `scaffold` still writes a generic, "not yet recorded" walkthrough for a new game.
 
 ## `walkthrough.inputs`
 
 Line oriented, `#` starts a comment, errors name the line. Emulation is
-deterministic: `run N` runs exactly N frames and pauses, so a script replays the same way.
+deterministic: `run N` runs exactly N frames and pauses. `play`, `replay` and `record` take `--reset`,
+which pauses, fast-forwards and cold-resets the emulator first, so a script starts from the same machine
+state each time (`expect console` then only sees what was printed after the reset).
 
 ```
 caption <text>            shown while this part plays
 run <frames>              emulate exactly that many frames
-key <name> [frames]       press and release (names: agent-api.md; default 2 frames)
+key <name> [frames]       held exactly N frames (default 2), released, 1 more frame (names: agent-api.md)
 keydown <name> / keyup <name>
 type <text>               ASCII; \n is Return
-joy <dirs> [frames]       up,down,left,right,fire,none held N frames (default 10), port 1
+joy <dirs> [frames]       up,down,left,right,fire,none held N frames (default 10), released, 1 more; port 1
 mouse <x> <y>  |  mouse rel <dx> <dy>
 click [left|right] [<x> <y>]
 shot <name>               screenshot (saved with --shots)
@@ -82,10 +65,14 @@ expect running | console "<text>" | screen_not_blank | screen_differs <shot> <sh
 expect mem <addr> <1|2|4> <==|!=|<|>> <value>
 ```
 
+`key` and `joy` leave the emulator paused. `type`, `mouse` and `click` need emulated time the player does
+not give them: do not use them in a recorded game walkthrough. A slow game may miss a short press; hold the
+key that starts it for about 25 frames.
+
 `expect` lines are checked by `replay` (and the replay tests), ignored by the
 DevBench's "Watch" so a viewer is not interrupted. `screen_*` decode the screenshot PNG
 with `zlib` (stdlib): "not blank" means more than one colour. `console` needs the program's
-output on the TOS console (`--conout 2`).
+output on the TOS console (`--conout 2`) or through NatFeats (`--natfeats on`, what the games use).
 
 Where it lives: the loader looks in `<game dir>/walkthrough/` first (so a walkthrough
 can move into the game's own repository with no code change) and then in
@@ -101,9 +88,11 @@ could be changed.
   reachable (`ATARI_GAMES_DIR`) — every game id has a walkthrough.
 * `tools/games/test_walkthrough_sample.py` (CI): the sample, see above.
 * `tools/devbench/test_walkthrough_api.py` (CI): `/api/walkthrough/*` with the fake agent.
-* `tools/games/test_walkthrough_replay.py` — one test per game id; each replay runs in a
-  **subprocess with a timeout** (a wedged emulator cannot hang the run); skips with a
-  reason without Hatari, TOS, the games checkout or the built PRG. Not run in CI.
+* `tools/games/test_walkthrough_replay.py` (CI, `ci/walkthroughs.sh`): one test per game id; each replay
+  runs in a **subprocess with a timeout** (a wedged emulator cannot hang the run). Without Hatari, TOS,
+  the games checkout or the built PRG a test skips with the reason, or fails with
+  `REQUIRE_WALKTHROUGH=1` (as in CI). `WALKTHROUGH_SHARD=i/n` runs every n-th game; `HATARI`,
+  `AGENT_ROMS`, `AGENT_PORT` and `AGENT_LOG` say what to run and where.
 * `tools/devbench/ui/test_walkthrough_ui.py` — the button and caption bar in Chromium
   (Playwright; skips without it).
 

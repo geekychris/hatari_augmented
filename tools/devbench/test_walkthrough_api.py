@@ -85,7 +85,8 @@ class WalkApi(unittest.TestCase):
         self.assertEqual((done["caption"], done["n"], done["of"]), ("Second part", 2, 2))
         self.assertIsNone(done["error"])
         paths = [p for m, p, q in self.agent.log if p.startswith(("/emu/run", "/input"))]
-        self.assertEqual(paths, ["/emu/run", "/input/key", "/input/joystick", "/emu/run"])
+        hold = lambda path: [path, "/emu/run", path, "/emu/run"]     # press, N frames, release, 1 frame
+        self.assertEqual(paths, ["/emu/run"] + hold("/input/key") + hold("/input/joystick") + ["/emu/run"])
 
     def test_errors(self):
         self.assertEqual(self.j("POST", "/api/walkthrough/play", {})[0], 400)
